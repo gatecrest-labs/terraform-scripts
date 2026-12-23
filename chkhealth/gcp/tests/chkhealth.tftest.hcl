@@ -100,3 +100,14 @@ run "example_project_is_rejected" {
 
   expect_failures = [var.project_id]
 }
+
+run "mail_settings_can_come_from_a_secret" {
+  command = plan
+  variables {
+    use_smtp_file = true
+  }
+  assert {
+    condition     = local.app_spec.secret_files["/app/smtp_config.json"] == "smtp_config.json"
+    error_message = "chkHealth only reads its mail settings from this file."
+  }
+}

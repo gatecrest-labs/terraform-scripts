@@ -13,3 +13,6 @@ demo_mode = true
 # Then, for your own environment:
 # demo_mode   = false
 # mds_primary = "mds.example.internal"
+
+# To email scheduled reports, see "Scheduled email" in docs/gcp.md.
+# use_smtp_file = true

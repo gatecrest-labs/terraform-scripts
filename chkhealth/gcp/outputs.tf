@@ -17,3 +17,8 @@ output "set_secrets_command" {
   description = "Run this after apply."
   value       = module.app.secret_name == null ? "No secrets needed in demo mode." : "scripts/set-secrets.sh ${module.app.namespace} ${module.app.secret_name} ${join(" ", local.secret_keys)}"
 }
+
+output "file_secret_name" {
+  description = "Secret for scripts/set-secret-file.sh, or null."
+  value       = module.app.file_secret_name
+}

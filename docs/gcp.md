@@ -227,9 +227,16 @@ kubectl exec -it -n chkhealth deploy/chkhealth -- .venv/bin/python manage_users.
 Other settings from chkHealth's `.env.example` go in `extra_env`, and secret ones in
 `extra_secret_keys`.
 
-**Scheduled email does not work here yet.** chkHealth reads its mail settings from a file in its
-program folder, which this Terraform does not supply. Scheduled jobs can be saved, but their
-reports cannot be emailed.
+**Scheduled email.** chkHealth reads its mail settings from a file, which holds a password, so it
+goes in a secret. Copy `smtp_config.example.json` from the chkHealth repository as
+`smtp_config.json`, fill it in, set `use_smtp_file = true`, apply, then:
+
+```bash
+scripts/set-secret-file.sh chkhealth chkhealth-files smtp_config.json
+```
+
+Your mail server must be reachable from the cluster; if it is on your network, allow `pods_cidr`.
+The other apps that send mail are set up in their own Admin pages and keep the settings.
 
 **Update chkHealth:** run `build-push.sh` again, set the new `image`, and apply.
 

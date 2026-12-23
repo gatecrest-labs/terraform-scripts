@@ -81,3 +81,9 @@ variable "allowed_client_namespaces" {
   type        = list(string)
   default     = ["4texecutive"]
 }
+
+variable "use_smtp_file" {
+  description = "Mount smtp_config.json from the app's file secret, so scheduled reports can be emailed. Create it with scripts/set-secret-file.sh."
+  type        = bool
+  default     = false
+}

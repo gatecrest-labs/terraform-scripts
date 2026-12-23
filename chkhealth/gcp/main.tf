@@ -39,7 +39,10 @@ locals {
   secret_keys = var.demo_mode ? [] : concat(["SECRET_KEY", "CP_API_KEY"], var.extra_secret_keys)
 
   # What the module is given. scripts/smoke.py reads it too, to run the app the same way.
-  app_spec = merge(local.app, { env = local.env })
+  app_spec = merge(local.app, {
+    env          = local.env
+    secret_files = var.use_smtp_file ? { "/app/smtp_config.json" = "smtp_config.json" } : {}
+  })
 }
 
 module "app" {
@@ -56,5 +59,6 @@ module "app" {
   data_volume_name          = var.data_volume_name
   env                       = local.app_spec.env
   secret_keys               = local.secret_keys
+  secret_files              = local.app_spec.secret_files
   allowed_client_namespaces = var.allowed_client_namespaces
 }

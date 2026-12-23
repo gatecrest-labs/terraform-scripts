@@ -52,3 +52,14 @@ run "office_range_inside_services_is_rejected" {
 
   expect_failures = [google_compute_subnetwork.this]
 }
+
+run "office_range_over_a_reserved_range_is_rejected" {
+  command = plan
+
+  variables {
+    reserved_cidrs = ["172.16.0.0/28"]
+    onprem_cidrs   = ["172.16.0.0/16"]
+  }
+
+  expect_failures = [google_compute_subnetwork.this]
+}

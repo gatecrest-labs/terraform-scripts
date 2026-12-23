@@ -23,6 +23,12 @@ variable "services_cidr" {
   type        = string
 }
 
+variable "reserved_cidrs" {
+  description = "Other ranges used on the cloud side, such as the GKE control plane."
+  type        = list(string)
+  default     = []
+}
+
 variable "onprem_cidrs" {
   description = "Your own networks. Used to reject ranges that overlap the ones above."
   type        = list(string)

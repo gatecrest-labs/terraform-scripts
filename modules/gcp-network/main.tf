@@ -1,7 +1,9 @@
 locals {
+  ours = concat([var.subnet_cidr, var.pods_cidr, var.services_cidr], var.reserved_cidrs)
+
   # Each range as a [first, last+1] pair of integers, so overlaps can be compared.
   ranges = {
-    for cidr in distinct(concat([var.subnet_cidr, var.pods_cidr, var.services_cidr], var.onprem_cidrs)) :
+    for cidr in distinct(concat(local.ours, var.onprem_cidrs)) :
     cidr => {
       start = sum([for i, octet in split(".", cidrhost(cidr, 0)) : tonumber(octet) * pow(256, 3 - i)])
       size  = pow(2, 32 - tonumber(split("/", cidr)[1]))
@@ -10,7 +12,7 @@ locals {
 
   overlaps = flatten([
     for office in var.onprem_cidrs : [
-      for ours in [var.subnet_cidr, var.pods_cidr, var.services_cidr] : "${office} overlaps ${ours}"
+      for ours in local.ours : "${office} overlaps ${ours}"
       if local.ranges[office].start < local.ranges[ours].start + local.ranges[ours].size
       && local.ranges[ours].start < local.ranges[office].start + local.ranges[office].size
     ]

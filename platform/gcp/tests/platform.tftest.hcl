@@ -72,3 +72,16 @@ run "open_api_access_is_rejected" {
 
   expect_failures = [var.authorized_cidrs]
 }
+
+run "private_endpoint_is_reachable_over_vpn" {
+  command = plan
+
+  variables {
+    private_cluster_endpoint = true
+  }
+
+  assert {
+    condition     = contains(local.vpn_advertised_cidrs, "172.16.0.0/28")
+    error_message = "Your firewall needs a route to the private Kubernetes API."
+  }
+}

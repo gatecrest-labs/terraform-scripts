@@ -4,9 +4,16 @@ provider "google" {
 }
 
 locals {
+  # The private API address also has to be announced to your firewall.
+  vpn_advertised_cidrs = concat(
+    [var.subnet_cidr, var.pods_cidr],
+    var.private_cluster_endpoint ? [var.control_plane_cidr] : [],
+  )
+
   services = [
     "artifactregistry.googleapis.com",
     "cloudkms.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
     "compute.googleapis.com",
     "container.googleapis.com",
     "iam.googleapis.com",
@@ -49,7 +56,7 @@ module "vpn" {
   peer_asn         = var.vpn_peer_asn
   local_asn        = var.vpn_local_asn
   shared_secret    = var.vpn_shared_secret
-  advertised_cidrs = [var.subnet_cidr, var.pods_cidr]
+  advertised_cidrs = local.vpn_advertised_cidrs
 }
 
 # A dedicated node identity instead of the project's default compute account.

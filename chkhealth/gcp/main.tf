@@ -38,7 +38,7 @@ locals {
 
   secret_keys = var.demo_mode ? [] : concat(["SECRET_KEY", "CP_API_KEY"], var.extra_secret_keys)
 
-  # Read by scripts/smoke.py, so the local test runs the app the way the cluster does.
+  # What the module is given. scripts/smoke.py reads it too, to run the app the same way.
   app_spec = merge(local.app, { env = local.env })
 }
 
@@ -48,13 +48,13 @@ module "app" {
   name                      = "chkhealth"
   image                     = var.image
   hostname                  = var.hostname
-  port                      = local.app.port
-  health_path               = local.app.health_path
-  run_as_uid                = local.app.run_as_uid
-  data_mount_path           = local.app.data_mount_path
+  port                      = local.app_spec.port
+  health_path               = local.app_spec.health_path
+  run_as_uid                = local.app_spec.run_as_uid
+  data_mount_path           = local.app_spec.data_mount_path
   data_size                 = var.data_size
   data_volume_name          = var.data_volume_name
-  env                       = local.env
+  env                       = local.app_spec.env
   secret_keys               = local.secret_keys
   allowed_client_namespaces = var.allowed_client_namespaces
 }

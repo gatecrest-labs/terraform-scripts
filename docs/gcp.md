@@ -1,0 +1,244 @@
+# GCP (GKE)
+
+> **Not yet deployed.** This has passed automated checks only. Expect to fix things, and please
+> report what you find. It creates billed resources; see the [warning](../README.md#read-this-first).
+
+## What gets created
+
+| Folder | Creates |
+|---|---|
+| `platform/gcp` | VPC, Cloud NAT with a fixed address, internal address, GKE Autopilot cluster with private nodes, KMS key, Artifact Registry, optional HA VPN |
+| `platform/gcp/ingress` | Traefik behind an internal load balancer, and a disk class that keeps disks |
+| `chkhealth/gcp` | chkHealth: one pod, one disk, HTTPS through Traefik |
+
+Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
+the load balancer, persistent disks, KMS and image storage. Use the
+[GCP pricing calculator](https://cloud.google.com/products/calculator) and set a budget alert.
+
+## Before you start
+
+- A GCP project with billing enabled, where you can create networks, clusters and IAM bindings
+  (Owner on a test project is simplest).
+- Terraform 1.9+, `gcloud`, `kubectl`, the `gke-gcloud-auth-plugin` and Docker.
+- Your public IP address (`curl -s https://checkip.amazonaws.com`).
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+gcloud config set project YOUR_PROJECT_ID
+gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com
+gcloud components install gke-gcloud-auth-plugin kubectl
+```
+
+Run every command below from the root of this repository.
+
+## Step 1: build the platform
+
+```bash
+cp platform/gcp/terraform.tfvars.example platform/gcp/terraform.tfvars
+# Edit it: project_id, authorized_cidrs (your IP/32), onprem_cidrs.
+terraform -chdir=platform/gcp init
+terraform -chdir=platform/gcp plan
+terraform -chdir=platform/gcp apply
+terraform -chdir=platform/gcp output
+```
+
+The cluster takes a while to create. Keep the outputs; later steps use them.
+
+State is stored on your machine and contains sensitive values, including the VPN key. To keep it
+in a bucket instead, copy `backend.tf.example` to `backend.tf` in each folder before `init`.
+
+## Step 2: connect your network
+
+Skip this if you already have Cloud Interconnect or a VPN into this VPC.
+
+Set these in `platform/gcp/terraform.tfvars`, then apply again:
+
+```hcl
+enable_vpn   = true
+vpn_peer_ip  = "198.51.100.10"  # your firewall's public address
+vpn_peer_asn = 65010            # your firewall's BGP ASN
+```
+
+```bash
+export TF_VAR_vpn_shared_secret="$(openssl rand -base64 32)"
+echo "$TF_VAR_vpn_shared_secret"   # enter this on your firewall
+terraform -chdir=platform/gcp apply
+terraform -chdir=platform/gcp output vpn_gateway_ips
+terraform -chdir=platform/gcp output vpn_bgp_addresses
+```
+
+Keep the key somewhere safe: you need the same value for every later apply.
+
+On your firewall, create **two** IKEv2 tunnels, one to each cloud gateway address, with BGP on each
+using the addresses in `vpn_bgp_addresses`. The cloud ASN is `64514` unless you changed it.
+
+### Firewall rules on your side
+
+| From | To | Port |
+|---|---|---|
+| Your users | `ingress_ip` | TCP 443 (and 80, which redirects) |
+| `pods_cidr` (default `10.61.0.0/16`) | Check Point MDS, SmartEvent and log servers | TCP 443 |
+| `pods_cidr` | RADIUS, TACACS+, LDAP, SMTP, SNMP, as you use them | the usual ports |
+
+**Over VPN your systems see pod addresses, not the NAT address.** Allow `pods_cidr` in firewall
+rules and in any trusted-client lists on the management server. `nat_egress_ip` is only what
+internet services see.
+
+## Step 3: build the entry point
+
+```bash
+$(terraform -chdir=platform/gcp output -raw kubeconfig_command)
+cp platform/gcp/ingress/terraform.tfvars.example platform/gcp/ingress/terraform.tfvars
+# Edit it: project_id, and ingress_ip from the platform outputs.
+terraform -chdir=platform/gcp/ingress init
+terraform -chdir=platform/gcp/ingress apply
+```
+
+Load a certificate that covers your app names. Use one from your own CA, or for testing only:
+
+```bash
+scripts/make-test-cert.sh example.internal
+scripts/set-tls.sh certs/tls.crt certs/tls.key
+```
+
+## Step 4: applications
+
+| App | GKE support |
+|---|---|
+| chkHealth | [below](#chkhealth) |
+| 4tHealth, 4tHealth+, 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
+
+### chkHealth
+
+Start in demo mode. It uses built-in sample data and needs no Check Point server.
+
+**1. Build and push the image.**
+
+```bash
+gcloud auth configure-docker us-central1-docker.pkg.dev
+scripts/build-push.sh chkhealth main "$(terraform -chdir=platform/gcp output -raw registry_url)"
+```
+
+Change `us-central1` if you use another region. The last line prints the `image` value.
+
+**2. Deploy.**
+
+```bash
+cp chkhealth/gcp/terraform.tfvars.example chkhealth/gcp/terraform.tfvars
+# Edit it: project_id, image, hostname. Leave demo_mode = true.
+terraform -chdir=chkhealth/gcp init
+terraform -chdir=chkhealth/gcp apply
+kubectl get pods -n chkhealth --watch
+```
+
+**3. Add DNS.** Point your host name (for example `chkhealth.example.internal`) at `ingress_ip`.
+
+**4. Sign in** at `https://your-host-name` as `demo-admin` with the password `gatecrest-demo`.
+That password is published, so never put real data in demo mode.
+
+**5. Switch to your environment.** In `terraform.tfvars` set `demo_mode = false` and
+`mds_primary`, then:
+
+```bash
+terraform -chdir=chkhealth/gcp apply
+scripts/set-secrets.sh chkhealth chkhealth-secrets SECRET_KEY CP_API_KEY
+kubectl exec -it -n chkhealth deploy/chkhealth -- .venv/bin/python manage_users.py add admin --role admin
+```
+
+- `SECRET_KEY`: generate one with `openssl rand -hex 32`.
+- `CP_API_KEY`: a read-only API key from your Check Point management server.
+- Without `--role admin` a user is read-only.
+- `set-secrets.sh` replaces the whole secret, so give every key each time.
+- Use an IP address for `mds_primary` unless the cluster can resolve your internal names (see Q&A).
+
+Other settings from chkHealth's `.env.example` go in `extra_env`, and secret ones in
+`extra_secret_keys`.
+
+**Update chkHealth:** run `build-push.sh` again, set the new `image`, and apply.
+
+## Removing things
+
+Remove in this order: apps, then the entry point, then the platform.
+
+```bash
+terraform -chdir=chkhealth/gcp destroy
+terraform -chdir=platform/gcp/ingress destroy
+# Set deletion_protection = false in platform/gcp/terraform.tfvars, then:
+terraform -chdir=platform/gcp apply
+terraform -chdir=platform/gcp destroy
+```
+
+App disks are kept. See what is left, and delete what you no longer want:
+
+```bash
+gcloud compute disks list
+gcloud compute disks delete DISK_NAME --zone ZONE
+```
+
+### Getting your data back
+
+This works while the cluster still exists. After destroying an app:
+
+```bash
+kubectl get pv                          # find the Released volume for chkhealth
+kubectl patch pv VOLUME_NAME -p '{"spec":{"claimRef":null}}'
+```
+
+Set `data_volume_name = "VOLUME_NAME"` in the app's `terraform.tfvars` and apply.
+
+## Troubleshooting
+
+**`terraform apply` fails saying an API is not enabled.**
+Run the `gcloud services enable` command above, wait a minute, and apply again.
+
+**Terraform or `kubectl` times out reaching the cluster.**
+Your public IP has probably changed. Update `authorized_cidrs` and apply `platform/gcp`.
+
+**The plan says network ranges collide.**
+One of your networks overlaps a cloud range. Change `subnet_cidr`, `pods_cidr`, `services_cidr`
+or `control_plane_cidr`.
+
+**The pod shows `ImagePullBackOff`.**
+The `image` value does not match what was pushed, or the push failed. Check with
+`gcloud artifacts docker images list REGISTRY_URL`.
+
+**The pod shows `CreateContainerConfigError`.**
+The secret does not exist yet. Run `set-secrets.sh`; the pod starts by itself.
+
+**The pod shows `CrashLoopBackOff`.**
+Read why with `kubectl logs -n chkhealth deploy/chkhealth --previous`. A `SECRET_KEY` error means
+the secret is missing that key.
+
+**The pod stays `Pending`.**
+Run `kubectl describe pod -n chkhealth`. Autopilot can take a few minutes to add capacity; a quota
+message means your project needs a higher limit.
+
+**The browser cannot connect.**
+Check DNS returns `ingress_ip`, that you are on the VPN, and that both tunnels and BGP are up:
+`gcloud compute routers get-status gatecrest-vpn-router --region us-central1`.
+
+**The browser warns about the certificate.**
+Expected with the test certificate. If you loaded your own, check it covers the host name.
+
+**404 from Traefik.**
+The browser's host name does not match `hostname` in the app's settings.
+
+**The app loads but cannot reach the management server.**
+Allow `pods_cidr` on your firewall and in the server's trusted clients, and check the address is
+routed over the VPN. For a private or self-signed certificate on the server, see chkHealth's
+`CP_VERIFY_SSL` setting.
+
+**The app cannot resolve internal host names.**
+The cluster does not use your DNS servers. Use IP addresses, or add a
+[Cloud DNS forwarding zone](https://cloud.google.com/dns/docs/zones/forwarding-zones) for your
+domain. Your DNS servers must accept queries from `35.199.192.0/19`, and that range must also
+be announced over the VPN. This repository does not set either up.
+
+**Can I use a private-only cluster API?**
+Set `private_cluster_endpoint = true` once the VPN works, and put your internal ranges in
+`authorized_cidrs`. This path is untested.
+
+**Is there anything to know about security?**
+Traefik can read Secrets across the cluster so that it can serve certificates. Do not share this
+cluster with workloads you do not trust.

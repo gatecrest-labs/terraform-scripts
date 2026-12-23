@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars and edit.
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+cluster_name = "gatecrest"
+
+# Replace this whole line with the one scripts/build-push.sh prints.
+image    = "us-central1-docker.pkg.dev/your-gcp-project-id/gatecrest/4thealth:abc1234"
+hostname = "4thealth.example.internal"
+
+fmg_host = "fmg.example.internal"
+
+# use_infra_targets_file = true
+# extra_secret_keys      = ["RADIUS_SECRET"]

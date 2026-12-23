@@ -37,6 +37,7 @@ Terraform adds its own route to it.
 | `platform/gcp/ingress` | Traefik behind an internal load balancer, and a disk class that keeps disks |
 | `chkhealth/gcp` | chkHealth: one pod, one disk, HTTPS through Traefik |
 | `4thealth-plus/gcp` | 4tHealth+: one pod (web and collector), one disk |
+| `4thealth/gcp` | 4tHealth: one pod, one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -134,8 +135,9 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | App | GKE support |
 |---|---|
 | chkHealth | [below](#chkhealth) |
-| 4tHealth+ | [below](#4thealth), not yet deployed by anyone |
-| 4tHealth, 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
+| 4tHealth+ | [below](#4thealth). Tried in demo mode and restart-tested without a FortiManager |
+| 4tHealth | [below](#4thealth-1), not yet deployed by anyone |
+| 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
 
 ### chkHealth
 
@@ -277,6 +279,30 @@ matching `..._file` variable at your copy.
 **Known limit.** If the pod is stopped without warning, the newest login and host history can be
 lost. Set backup folders under `/app/data`, such as the default `/app/data/backups`.
 
+### 4tHealth
+
+Steps 1 and 3 must be done first. It has no demo mode, so without a FortiManager you can only
+try signing in and the Admin pages.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh 4thealth main "$REGISTRY"
+cp 4thealth/gcp/terraform.tfvars.example 4thealth/gcp/terraform.tfvars
+# Edit it: project_id, hostname, fmg_host, and replace the whole image line.
+terraform -chdir=4thealth/gcp init
+terraform -chdir=4thealth/gcp apply
+scripts/set-secrets.sh 4thealth 4thealth-secrets SECRET_KEY FMG_API_TOKEN
+kubectl rollout status -n 4thealth deploy/4thealth
+kubectl exec -it -n 4thealth deploy/4thealth -- python manage_users.py add admin --role admin
+```
+
+Point DNS at `ingress_ip`, or without a VPN run
+`kubectl port-forward -n 4thealth svc/app-4thealth 8100:8100` and open `http://localhost:8100`.
+
+Infrastructure targets and your own standards files work as for 4tHealth+, using the `4thealth`
+namespace and the `4thealth-files` secret. The pod runs one web process, so scheduled reports are
+sent once.
+
 ## Removing things
 
 Remove in this order: apps, then the entry point, then the platform.
@@ -311,6 +337,10 @@ Set `data_volume_name = "VOLUME_NAME"` in the app's `terraform.tfvars` and apply
 
 **`terraform apply` fails saying an API is not enabled.**
 Run the `gcloud services enable` command above, wait a minute, and apply again.
+
+**`kubectl` hangs or shows nothing, but Terraform works.**
+`kubectl` is probably still pointing at a cluster you have since rebuilt. Run
+`$(terraform -chdir=platform/gcp output -raw kubeconfig_command)` again.
 
 **Terraform or `kubectl` times out reaching the cluster.**
 Your public IP has probably changed. Update `authorized_cidrs` and apply `platform/gcp`.

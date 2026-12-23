@@ -63,6 +63,10 @@ Run every command below from the root of this repository.
 
 ## Step 1: build the platform
 
+The platform is built once and shared by every app. If you are reusing a `terraform.tfvars` from
+an earlier build, check `deletion_protection`: `false` leaves the new cluster unprotected. Use
+`true` for anything you intend to keep.
+
 ```bash
 cp platform/gcp/terraform.tfvars.example platform/gcp/terraform.tfvars
 # Edit it: project_id, authorized_cidrs (your IP/32), onprem_cidrs.
@@ -357,6 +361,9 @@ terraform -chdir=platform/gcp/ingress destroy
 terraform -chdir=platform/gcp apply
 terraform -chdir=platform/gcp destroy
 ```
+
+`deletion_protection` stays `false` in your `terraform.tfvars`. Set it back to `true` now, so that
+your next build is protected.
 
 App disks are kept. See what is left, and delete what you no longer want:
 

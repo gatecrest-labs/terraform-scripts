@@ -3,6 +3,29 @@
 > **Not yet deployed.** This has passed automated checks only. Expect to fix things, and please
 > report what you find. It creates billed resources; see the [warning](../README.md#read-this-first).
 
+This builds on **GKE**, Google's Kubernetes service. (EKS is Amazon's; see [aws.md](aws.md).)
+
+## How it works
+
+You clone this repository to your own computer and run everything from there. Terraform and the
+scripts create and manage resources in your GCP project.
+
+| Step | What you do | Folder | How often |
+|---|---|---|---|
+| 1 | Build the network, cluster and image registry | `platform/gcp` | Once |
+| 2 | Connect your network with a VPN (optional for a first test) | `platform/gcp` | Once |
+| 3 | Build the entry point, the internal HTTPS front door for all apps | `platform/gcp/ingress` | Once |
+| 4 | Build each app's image, deploy the app, point a host name at it | `chkhealth/gcp` | Per app |
+
+In each folder you copy `terraform.tfvars.example` to `terraform.tfvars`, edit it, and run
+Terraform. Each folder keeps its own state.
+
+Apps have no `ingress` folder of their own: they all share the one entry point, and each app's
+Terraform adds its own route to it.
+
+**Just want to try it?** Do steps 1, 3 and 4 with demo mode, and
+[test from your computer without a VPN](#testing-without-a-vpn).
+
 ## What gets created
 
 | Folder | Creates |
@@ -136,6 +159,30 @@ kubectl get pods -n chkhealth --watch
 
 **4. Sign in** at `https://your-host-name` as `demo-admin` with the password `gatecrest-demo`.
 That password is published, so never put real data in demo mode.
+
+#### Testing without a VPN
+
+The app has only an internal address, so without a VPN or direct connection your browser cannot
+reach it. For a test, forward a port from your computer through the Kubernetes API instead. You
+can skip step 2, the certificate in step 3, and the DNS record. You still need the rest of step 3,
+which creates the disk class the app uses.
+
+```bash
+kubectl get pods -n chkhealth        # wait until the pod is Running and READY 1/1
+kubectl port-forward -n chkhealth svc/chkhealth 8080:8080
+```
+
+Leave that running, open `http://localhost:8080`, and sign in as `demo-admin` with the password
+`gatecrest-demo`.
+
+If the sign-in page just reloads, your browser is refusing the sign-in cookie over plain HTTP. Add
+this to `chkhealth/gcp/terraform.tfvars` and apply again:
+
+```hcl
+extra_env = { COOKIE_SECURE = "false" }
+```
+
+Remove that line before using the app through its normal HTTPS address.
 
 **5. Switch to your environment.** In `terraform.tfvars` set `demo_mode = false` and
 `mds_primary`, then:

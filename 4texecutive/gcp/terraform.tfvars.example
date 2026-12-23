@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars and edit.
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+cluster_name = "gatecrest"
+
+# Replace this whole line with the one scripts/build-push.sh prints.
+image    = "us-central1-docker.pkg.dev/your-gcp-project-id/gatecrest/4texecutive:abc1234"
+hostname = "4texecutive.example.internal"
+
+# The other apps on this cluster that you want to use as sources.
+# app_hostnames       = ["chkhealth.example.internal"]
+# With the test certificate from scripts/make-test-cert.sh, or your own private CA.
+# ca_certificate_file = "../../certs/tls.crt"

@@ -21,8 +21,8 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PASSWORD = "Smoke-Test-Passw0rd!"
-# Writes that are fine to lose: caches, temporary files and Python bytecode.
-THROWAWAY = re.compile(r"^/(tmp|dev|proc|sys|var/tmp|root|home/[^/]+/\.cache)(/|$)|__pycache__|\.pyc$")
+# Writes that are fine to lose: caches, temporary files, Python bytecode and gunicorn's control socket.
+THROWAWAY = re.compile(r"^/(tmp|dev|proc|sys|var/tmp|root|home/[^/]+/\.(cache|gunicorn))(/|$)|__pycache__|\.pyc$")
 
 # How to run Terraform for each app (values are placeholders), and how to add a user.
 APPS = {
@@ -54,6 +54,7 @@ APPS = {
         "add_user": ["python", "manage_users.py", "add", "smoke", "--role", "admin"],
         "input": f"{PASSWORD}\n{PASSWORD}\n",
     },
+    "4texecutive": {"vars": [], "add_user": ["python", "manage_users.py", "create", "smoke", PASSWORD]},
     # Demo mode has its own sign-in, so no user is added.
     "4thealth-plus:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
 }

@@ -40,6 +40,7 @@ Terraform adds its own route to it.
 | `4thealth/gcp` | 4tHealth: one pod, one disk |
 | `4tlog/gcp` | 4tLog: one pod (web and collector), one disk |
 | `f5health/gcp` | f5Health: one pod, one disk |
+| `4texecutive/gcp` | 4tExecutive: one pod, one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -145,7 +146,8 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | 4tHealth | [below](#4thealth-1), not yet deployed by anyone |
 | 4tLog | [below](#4tlog), not yet deployed by anyone |
 | f5Health | [below](#f5health), not yet deployed by anyone |
-| 4tExecutive, 4tAnalyst | Not built yet |
+| 4tExecutive | [below](#4texecutive), not yet deployed by anyone |
+| 4tAnalyst | Not built yet |
 
 ### chkHealth
 
@@ -368,6 +370,35 @@ terraform -chdir=f5health/gcp apply
 scripts/set-secrets.sh f5health f5health-secrets SECRET_KEY BIGIP_USERNAME BIGIP_PASSWORD
 ```
 
+### 4tExecutive
+
+Steps 1 and 3 must be done first. There is no demo mode: it shows data from the other apps.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh 4texecutive main "$REGISTRY"
+cp 4texecutive/gcp/terraform.tfvars.example 4texecutive/gcp/terraform.tfvars
+# Edit it: project_id, hostname, and replace the whole image line.
+terraform -chdir=4texecutive/gcp init
+terraform -chdir=4texecutive/gcp apply
+scripts/set-secrets.sh 4texecutive 4texecutive-secrets SECRET_KEY
+kubectl rollout status -n 4texecutive deploy/4texecutive
+kubectl exec -it -n 4texecutive deploy/4texecutive -- python manage_users.py create admin 'CHOOSE-A-PASSWORD'
+```
+
+Name the first user `admin`: that name is in the administrators group. The password stays in your
+shell history, so change it afterwards. Without a VPN run
+`kubectl port-forward -n 4texecutive svc/app-4texecutive 8200:8200` and open `http://localhost:8200`.
+
+**Adding the other apps as sources.** Sources must be `https://` addresses. For apps on this
+cluster, list their host names in `app_hostnames`, and if their certificate is from the test
+script or a private CA, set `ca_certificate_file`. Then apply, and add each source in the Admin
+page as `https://its-host-name`, with a token created in that app. Keep certificate
+verification on. One certificate must cover every host name, as a wildcard one does.
+
+With `ca_certificate_file` set, only certificates it signed are trusted. If some sources are
+public, put their authority in the same file.
+
 ## Removing things
 
 Remove in this order: apps, then the entry point, then the platform. The platform cannot be
@@ -381,6 +412,7 @@ terraform -chdir=4thealth-plus/gcp destroy
 terraform -chdir=4thealth/gcp destroy
 terraform -chdir=4tlog/gcp destroy
 terraform -chdir=f5health/gcp destroy
+terraform -chdir=4texecutive/gcp destroy
 ```
 
 Not sure what is deployed? `kubectl get namespaces` lists a namespace for each app.

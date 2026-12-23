@@ -22,3 +22,8 @@ output "file_secret_name" {
   description = "Secret holding the app's secret files, or null when it needs none."
   value       = local.file_secret_name
 }
+
+output "host_aliases" {
+  description = "Extra host names inside the pod."
+  value       = var.host_aliases
+}

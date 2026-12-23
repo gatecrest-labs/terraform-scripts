@@ -46,6 +46,12 @@ variable "data_size" {
   default     = "10Gi"
 }
 
+variable "data_volume_name" {
+  description = "Name of a retained volume to reattach. Leave null for a new disk."
+  type        = string
+  default     = null
+}
+
 variable "storage_class" {
   description = "Storage class for the disk. It should retain disks after deletion."
   type        = string

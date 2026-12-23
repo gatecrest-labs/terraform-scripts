@@ -32,6 +32,7 @@ resource "kubernetes_persistent_volume_claim_v1" "this" {
   spec {
     access_modes       = ["ReadWriteOnce"]
     storage_class_name = var.storage_class
+    volume_name        = var.data_volume_name
     resources {
       requests = { storage = var.data_size }
     }

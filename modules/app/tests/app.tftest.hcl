@@ -96,3 +96,16 @@ run "only_ingress_and_listed_clients_get_in" {
     error_message = "In-cluster address is wrong."
   }
 }
+
+run "a_retained_disk_can_be_reattached" {
+  command = plan
+
+  variables {
+    data_volume_name = "pvc-1234"
+  }
+
+  assert {
+    condition     = kubernetes_persistent_volume_claim_v1.this.spec[0].volume_name == "pvc-1234"
+    error_message = "The claim must bind the named volume."
+  }
+}

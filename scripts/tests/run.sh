@@ -73,4 +73,17 @@ printf 'edited' > "${work}/vol/.files/users.json"
 sh "${seed}" "${work}/seed" "${work}/vol/.files"
 check "seeding never overwrites" diff <(printf 'edited') "${work}/vol/.files/users.json"
 
+for tool in kubectl docker; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\ncase " $* " in *" apply "*) cat >/dev/null ;; esac\n' "${tool}" "${work}/calls" > "${work}/bin/${tool}"
+done
+check "set-secret-file needs a file" exits_with_usage "${scripts}/set-secret-file.sh" app app-files
+: > "${work}/calls"
+check "a missing file is refused" bash -c '! "$0" app app-files /nonexistent >/dev/null 2>&1' "${scripts}/set-secret-file.sh"
+check "nothing is written for a missing file" bash -c '! grep -q apply "$0"' "${work}/calls"
+printf '{}' > "${work}/smtp_config.json"
+printf 'x' > "${work}/other.yaml"
+: > "${work}/calls"
+"${scripts}/set-secret-file.sh" app app-files "${work}/smtp_config.json" "${work}/other.yaml" >/dev/null 2>&1
+check "every file goes into one secret" grep -q -- "--from-file=${work}/smtp_config.json --from-file=${work}/other.yaml" "${work}/calls"
+
 exit "${failed}"

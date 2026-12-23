@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Runs an app's image locally the way the cluster runs it, then restarts it.
+
+Checks that the image's user matches, the app starts, a user can sign in after a restart, and
+nothing is written outside the data disk. Needs Docker and Terraform. No cloud account.
+
+usage: scripts/smoke.py <app> [git ref]
+"""
+
+import http.cookiejar
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PASSWORD = "Smoke-Test-Passw0rd!"
+# Writes that are fine to lose: caches, temporary files and Python bytecode.
+THROWAWAY = re.compile(r"^/(tmp|dev|proc|sys|var/tmp|root|home/[^/]+/\.cache)(/|$)|__pycache__|\.pyc$")
+
+# How to run Terraform for each app (values are placeholders), and how to add a user.
+APPS = {
+    "chkhealth": {
+        "vars": ["mds_primary=mds.example.invalid"],
+        "add_user": [".venv/bin/python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
+    },
+}
+
+
+def run(*args, check=True, **kwargs):
+    result = subprocess.run(args, capture_output=True, text=True, **kwargs)
+    if check and result.returncode:
+        sys.exit(f"command failed: {' '.join(args)}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def app_spec(app):
+    variables = ["project_id=example-project", "image=example.invalid/app:1", "hostname=app.example.internal"]
+    variables += APPS[app]["vars"]
+    folder = ROOT / app / "gcp"
+    run("terraform", f"-chdir={folder}", "init", "-backend=false", "-input=false")
+    with tempfile.TemporaryDirectory() as empty:
+        args = ["terraform", f"-chdir={folder}", "console", f"-state={empty}/none.tfstate"]
+        args += [f"-var={v}" for v in variables]
+        out = run(*args, input="jsonencode(local.app_spec)\n").stdout
+    return json.loads(json.loads(out.strip()))
+
+
+def build(app, ref, work):
+    repo = dict(
+        line.split("=", 1)
+        for line in (ROOT / "scripts/apps.env").read_text().splitlines()
+        if line and not line.startswith("#")
+    )[app]
+    src = work / "src"
+    run("git", "init", "-q", str(src))
+    run("git", "-C", str(src), "fetch", "-q", "--depth", "1", repo, ref)
+    run("git", "-C", str(src), "checkout", "-q", "FETCH_HEAD")
+    tag = f"smoke-{app}:latest"
+    dockerfile = ROOT / app / "Dockerfile"
+    extra = ["-f", str(dockerfile)] if dockerfile.exists() else []
+    run("docker", "build", "-q", "--platform", "linux/amd64", "-t", tag, *extra, str(src))
+    return tag
+
+
+class Pod:
+    def __init__(self, app, spec, image, work):
+        self.app, self.spec, self.image, self.work = app, spec, image, work
+        self.volume = f"smoke-{app}-data"
+        self.names = [f"smoke-{app}"] + [f"smoke-{app}-{n}" for n in spec.get("extra_containers", {})]
+
+    def hardening(self):
+        uid = str(self.spec["run_as_uid"])
+        return ["--platform", "linux/amd64", "--user", f"{uid}:{uid}", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges"]
+
+    def prepare(self):
+        run("docker", "volume", "create", self.volume)
+        uid = self.spec["run_as_uid"]
+        # The cluster hands the disk to the app's group (fsGroup); do the same here.
+        run("docker", "run", "--rm", "--platform", "linux/amd64", "--user", "0", "--entrypoint", "sh",
+            "-v", f"{self.volume}:/vol", self.image, "-c", f"chown {uid}:{uid} /vol && chmod 2775 /vol")
+        files = self.spec.get("file_mounts", {})
+        if files:
+            seed = self.work / "seed"
+            seed.mkdir(exist_ok=True)
+            for path, content in files.items():
+                (seed / pathlib.Path(path).name).write_text(content)
+            run("docker", "run", "--rm", *self.hardening(), "--entrypoint", "sh",
+                "-v", f"{self.volume}:/vol", "-v", f"{seed}:/seed:ro",
+                "-v", f"{ROOT / 'modules/app/seed.sh'}:/seed.sh:ro", self.image,
+                "/seed.sh", "/seed", "/vol/.files")
+
+    def mounts(self):
+        data = self.spec["data_mount_path"]
+        args = ["--mount", f"type=volume,src={self.volume},dst={data}"]
+        for path in self.spec.get("file_mounts", {}):
+            args += ["--mount", f"type=volume,src={self.volume},dst={path},volume-subpath=.files/{pathlib.Path(path).name}"]
+        settings = self.work / "settings"
+        settings.mkdir(exist_ok=True)
+        for path, content in self.spec.get("config_files", {}).items():
+            local = settings / pathlib.Path(path).name
+            local.write_text(content)
+            args += ["-v", f"{local}:{path}:ro"]
+        return args
+
+    def start(self):
+        env = dict(self.spec["env"], SECRET_KEY="smoke-test-secret-key-0123456789abcdef")
+        env_args = [arg for k, v in env.items() for arg in ("-e", f"{k}={v}")]
+        commands = [self.spec.get("command", [])] + list(self.spec.get("extra_containers", {}).values())
+        for index, (name, command) in enumerate(zip(self.names, commands)):
+            network = ["-p", f"127.0.0.1:18099:{self.spec['port']}"] if index == 0 else ["--network", f"container:{self.names[0]}"]
+            entry = ["--entrypoint", command[0]] if command else []
+            run("docker", "run", "-d", "--name", name, *self.hardening(), *network, *env_args,
+                *self.mounts(), *entry, self.image, *command[1:])
+
+    def stop(self):
+        for name in reversed(self.names):
+            run("docker", "rm", "-f", name, check=False)
+
+    def wait_until_up(self):
+        url = f"http://127.0.0.1:18099{self.spec['health_path']}"
+        for _ in range(60):
+            try:
+                with urllib.request.urlopen(url, timeout=3) as response:
+                    if response.status == 200:
+                        return
+            except OSError:
+                time.sleep(2)
+        sys.exit(f"the app never answered on {url}\n{run('docker', 'logs', self.names[0], check=False).stderr[-3000:]}")
+
+    def stray_writes(self):
+        mounted = [self.spec["data_mount_path"], *self.spec.get("file_mounts", {}), *self.spec.get("config_files", {})]
+        stray = set()
+        for name in self.names:
+            for line in run("docker", "diff", name).stdout.splitlines():
+                kind, path = line.split(" ", 1)
+                if THROWAWAY.search(path) or any(path == m or path.startswith(m + "/") for m in mounted):
+                    continue
+                # A changed folder is only the parent of something listed separately.
+                if kind == "C" or any(m.startswith(path + "/") for m in mounted):
+                    if run("docker", "exec", name, "test", "-d", path, check=False).returncode == 0:
+                        continue
+                stray.add(path)
+        return sorted(stray)
+
+
+def sign_in():
+    base = "http://127.0.0.1:18099/login"
+    # The app marks its cookie Secure; send it over this local plain-HTTP connection anyway.
+    jar = http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https")))
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    page = opener.open(base, timeout=10).read().decode()
+    token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', page)
+    form = {"username": "smoke", "password": PASSWORD}
+    if token:
+        form["csrf_token"] = token.group(1)
+    try:
+        response = opener.open(base, data=urllib.parse.urlencode(form).encode(), timeout=10)
+    except urllib.error.HTTPError:
+        return False  # wrong user or password
+    return "/login" not in response.url
+
+
+def main():
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in APPS:
+        sys.exit(f"usage: {sys.argv[0]} <{'|'.join(APPS)}> [git ref]")
+    app, ref = sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else "main"
+    failures = []
+    with tempfile.TemporaryDirectory() as folder:
+        work = pathlib.Path(folder)
+        spec = app_spec(app)
+        image = build(app, ref, work)
+        uid = int(run("docker", "run", "--rm", "--platform", "linux/amd64", "--entrypoint", "id", image, "-u").stdout)
+        if uid != spec["run_as_uid"]:
+            sys.exit(f"the image runs as user {uid}, but the Terraform says {spec['run_as_uid']}")
+        pod = Pod(app, spec, image, work)
+        pod.stop()
+        run("docker", "volume", "rm", "-f", pod.volume, check=False)
+        try:
+            pod.prepare()
+            pod.start()
+            pod.wait_until_up()
+            run("docker", "exec", pod.names[0], *APPS[app]["add_user"])
+            if not sign_in():
+                failures.append("sign-in failed before the restart")
+            time.sleep(20)  # give background jobs a chance to write
+            failures += [f"written outside the data disk: {p}" for p in pod.stray_writes()]
+            pod.stop()
+            pod.prepare()
+            pod.start()
+            pod.wait_until_up()
+            if not sign_in():
+                failures.append("the user was lost in the restart")
+            for name in pod.names:
+                state = run("docker", "inspect", "-f", "{{.State.Running}}", name).stdout.strip()
+                if state != "true":
+                    failures.append(f"{name} stopped: {run('docker', 'logs', name, check=False).stderr[-1500:]}")
+        finally:
+            pod.stop()
+            run("docker", "volume", "rm", "-f", pod.volume, check=False)
+            run("docker", "rmi", "-f", image, check=False)
+    for failure in failures:
+        print(f"FAIL {failure}")
+    print(f"{app}: {'FAILED' if failures else 'passed'}")
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

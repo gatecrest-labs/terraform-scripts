@@ -37,6 +37,9 @@ locals {
   env = merge({ COOKIE_SECURE = "true" }, var.extra_env, local.mode_env)
 
   secret_keys = var.demo_mode ? [] : concat(["SECRET_KEY", "CP_API_KEY"], var.extra_secret_keys)
+
+  # Read by scripts/smoke.py, so the local test runs the app the way the cluster does.
+  app_spec = merge(local.app, { env = local.env })
 }
 
 module "app" {

@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars and edit.
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+cluster_name = "gatecrest"
+
+# Replace this whole line with the one scripts/build-push.sh prints.
+image    = "us-central1-docker.pkg.dev/your-gcp-project-id/gatecrest/f5health:abc1234"
+hostname = "f5health.example.internal"
+
+# Try it with sample data first.
+demo_mode = true
+
+# Then, for your own environment:
+# demo_mode         = false
+# devices_file      = "devices.json"    # copy devices.example.json from the app and edit
+# advisories_file   = "advisories.yaml" # optional
+# extra_secret_keys = ["EXECUTIVE_API_TOKEN"]

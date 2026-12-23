@@ -23,12 +23,12 @@ over VPN or a direct connection.
 
 | Platform | Platform build | Apps | Deployed by anyone? | Guide |
 |---|---|---|---|---|
-| GCP (GKE) | Partly tested | chkHealth, 4tHealth+; 4tHealth and 4tLog (not yet deployed) | Demo mode only, by port-forward; no VPN | [docs/gcp.md](docs/gcp.md) |
+| GCP (GKE) | Partly tested | chkHealth, 4tHealth+; 4tHealth, 4tLog and f5Health (not yet deployed) | Demo mode only, by port-forward; no VPN | [docs/gcp.md](docs/gcp.md) |
 | AWS (EKS) | Not built yet | none | Not yet deployed | [docs/aws.md](docs/aws.md) |
 | Azure (AKS) | Not built yet | none | Not yet deployed | [docs/azure.md](docs/azure.md) |
 | Linux (k3s) | Not built yet | none | Not yet deployed | [docs/linux.md](docs/linux.md) |
 
-Apps still to come: f5Health, 4tExecutive and 4tAnalyst.
+Apps still to come: 4tExecutive and 4tAnalyst.
 
 ## How it fits together
 

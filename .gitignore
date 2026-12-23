@@ -27,3 +27,11 @@ docs/superpowers/
 
 # Modules take their provider versions from the folder that calls them.
 modules/**/.terraform.lock.hcl
+
+# Your own app settings
+*/gcp/devices.json
+*/gcp/advisories.yaml
+# Files holding tokens or passwords, wherever you keep them
+infra_targets.json
+smtp_config.json
+credentials.yaml

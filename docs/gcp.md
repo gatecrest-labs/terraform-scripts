@@ -39,6 +39,7 @@ Terraform adds its own route to it.
 | `4thealth-plus/gcp` | 4tHealth+: one pod (web and collector), one disk |
 | `4thealth/gcp` | 4tHealth: one pod, one disk |
 | `4tlog/gcp` | 4tLog: one pod (web and collector), one disk |
+| `f5health/gcp` | f5Health: one pod, one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -143,7 +144,8 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | 4tHealth+ | [below](#4thealth). Tried in demo mode and restart-tested without a FortiManager |
 | 4tHealth | [below](#4thealth-1), not yet deployed by anyone |
 | 4tLog | [below](#4tlog), not yet deployed by anyone |
-| f5Health, 4tExecutive, 4tAnalyst | Not built yet |
+| f5Health | [below](#f5health), not yet deployed by anyone |
+| 4tExecutive, 4tAnalyst | Not built yet |
 
 ### chkHealth
 
@@ -337,6 +339,35 @@ kubectl exec -it -n 4tlog deploy/4tlog -c 4tlog -- python manage_users.py add ad
 Add your FortiAnalyzers on the Admin page. Their tokens are kept on the app's disk, not in
 Terraform. For single sign-on, point `sso_public_key_file` at the public key.
 
+### f5Health
+
+Steps 1 and 3 must be done first. The f5Health repository is private for now, so you need access
+to it to build the image.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh f5health main "$REGISTRY"
+cp f5health/gcp/terraform.tfvars.example f5health/gcp/terraform.tfvars
+# Edit it: project_id, hostname, and replace the whole image line.
+terraform -chdir=f5health/gcp init
+terraform -chdir=f5health/gcp apply
+scripts/set-secrets.sh f5health f5health-secrets SECRET_KEY
+kubectl rollout status -n f5health deploy/f5health
+kubectl exec -it -n f5health deploy/f5health -- python manage_users.py add admin --role admin
+```
+
+It starts in demo mode with sample devices. Passwords need 12 characters with upper and lower
+case, a number and a symbol. Without a VPN run
+`kubectl port-forward -n f5health svc/f5health 8100:8100` and open `http://localhost:8100`.
+
+For your own BIG-IPs, put your `devices.json` in `f5health/gcp`, set `demo_mode = false` and
+`devices_file`, then apply and set all the secrets again:
+
+```bash
+terraform -chdir=f5health/gcp apply
+scripts/set-secrets.sh f5health f5health-secrets SECRET_KEY BIGIP_USERNAME BIGIP_PASSWORD
+```
+
 ## Removing things
 
 Remove in this order: apps, then the entry point, then the platform. The platform cannot be
@@ -349,6 +380,7 @@ terraform -chdir=chkhealth/gcp destroy
 terraform -chdir=4thealth-plus/gcp destroy
 terraform -chdir=4thealth/gcp destroy
 terraform -chdir=4tlog/gcp destroy
+terraform -chdir=f5health/gcp destroy
 ```
 
 Not sure what is deployed? `kubectl get namespaces` lists a namespace for each app.

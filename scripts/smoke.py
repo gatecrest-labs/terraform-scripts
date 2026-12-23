@@ -43,6 +43,17 @@ APPS = {
         "add_user": ["python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
     },
     "4tlog:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
+    # This app asks for the password twice instead of taking it as an option.
+    "f5health": {
+        "vars": ["devices_file=tests/devices.json"],
+        "add_user": ["python", "manage_users.py", "add", "smoke", "--role", "admin"],
+        "input": f"{PASSWORD}\n{PASSWORD}\n",
+    },
+    "f5health:demo": {
+        "vars": ["demo_mode=true"],
+        "add_user": ["python", "manage_users.py", "add", "smoke", "--role", "admin"],
+        "input": f"{PASSWORD}\n{PASSWORD}\n",
+    },
     # Demo mode has its own sign-in, so no user is added.
     "4thealth-plus:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
 }
@@ -216,7 +227,7 @@ def main():
             pod.start()
             pod.wait_until_up()
             if "add_user" in APPS[app]:
-                run("docker", "exec", pod.names[0], *APPS[app]["add_user"])
+                run("docker", "exec", "-i", pod.names[0], *APPS[app]["add_user"], input=APPS[app].get("input", ""))
             account = APPS[app].get("sign_in", ("smoke", PASSWORD))
             if not sign_in(*account):
                 failures.append("sign-in failed before the restart")

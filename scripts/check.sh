@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 terraform fmt -check -recursive
+scripts/tests/run.sh
 
 while IFS= read -r dir; do
   echo "==> ${dir}"

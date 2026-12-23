@@ -9,4 +9,4 @@ if [ "$#" -ne 2 ]; then
 fi
 
 kubectl create secret tls gatecrest-tls --namespace traefik \
-  --cert="$1" --key="$2" --dry-run=client -o yaml | kubectl apply -f -
+  --cert="$1" --key="$2" --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -

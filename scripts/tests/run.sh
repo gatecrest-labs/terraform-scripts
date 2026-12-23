@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Tests the helper scripts against stand-ins for kubectl, docker and git.
+set -uo pipefail
+
+scripts="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+failed=0
+
+check() { # description, command...
+  local what="$1"
+  shift
+  if "$@"; then echo "ok   ${what}"; else echo "FAIL ${what}"; failed=1; fi
+}
+exits_with_usage() {
+  local out status
+  out="$("$@" 2>&1 </dev/null)"
+  status=$?
+  [ "${status}" -eq 2 ] && [[ "${out}" == *usage:* ]]
+}
+
+mkdir "${work}/bin"
+for tool in kubectl docker git; do
+  cat > "${work}/bin/${tool}" <<STUB
+#!/usr/bin/env bash
+echo "${tool} \$*" >> "${work}/calls"
+case " \$* " in *--from-env-file=/dev/stdin*) cat > "${work}/stdin" ;; esac
+case " \$* " in *" apply "*) cat >/dev/null ;; esac
+case " \$* " in *" rev-parse "*) echo abc1234 ;; esac
+STUB
+  chmod +x "${work}/bin/${tool}"
+done
+export PATH="${work}/bin:${PATH}"
+
+check "build-push needs three arguments" exits_with_usage "${scripts}/build-push.sh" chkhealth main
+check "set-secrets needs a key name" exits_with_usage "${scripts}/set-secrets.sh" chkhealth chkhealth-secrets
+check "set-tls needs both files" exits_with_usage "${scripts}/set-tls.sh" cert.pem
+
+: > "${work}/calls"
+check "unknown app is refused" bash -c '! "$0" nope main registry.example.com/r >/dev/null 2>&1' "${scripts}/build-push.sh"
+
+: > "${work}/calls"
+"${scripts}/build-push.sh" chkhealth 0123abc registry.example.com/r >/dev/null 2>&1
+check "image is built for amd64" grep -q 'docker build --platform linux/amd64' "${work}/calls"
+check "any commit can be built" grep -q 'fetch --quiet --depth 1 origin 0123abc' "${work}/calls"
+check "image is tagged with the commit and pushed" grep -q 'docker push registry.example.com/r/chkhealth:abc1234' "${work}/calls"
+
+: > "${work}/calls"
+printf 'top secret $value\nsecond\n' | "${scripts}/set-secrets.sh" chkhealth chkhealth-secrets SECRET_KEY CP_API_KEY >/dev/null 2>&1
+check "values are passed exactly" diff <(printf 'SECRET_KEY=top secret $value\nCP_API_KEY=second\n') "${work}/stdin"
+check "values never appear in arguments" bash -c '! grep -q "top secret" "$0"' "${work}/calls"
+check "app is restarted" grep -q 'kubectl rollout restart deployment --namespace chkhealth' "${work}/calls"
+
+: > "${work}/calls"
+check "an empty value is refused" bash -c '! printf "\n" | "$0" chkhealth s SECRET_KEY >/dev/null 2>&1' "${scripts}/set-secrets.sh"
+check "nothing is written for an empty value" bash -c '! grep -q apply "$0"' "${work}/calls"
+
+exit "${failed}"

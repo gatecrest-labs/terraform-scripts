@@ -47,6 +47,10 @@ run "real_mode_needs_its_secrets" {
     error_message = "Management server must be passed through."
   }
   assert {
+    condition     = local.env["CONFIG_DELTA_JOBS_FILE"] == "/app/data/config_delta_jobs.json" && local.env["RULE_HYGIENE_JOBS_FILE"] == "/app/data/rule_hygiene_jobs.json"
+    error_message = "Scheduled jobs must be saved on the data disk."
+  }
+  assert {
     condition     = local.env["COOKIE_SECURE"] == "true"
     error_message = "Cookies must be secure behind HTTPS."
   }

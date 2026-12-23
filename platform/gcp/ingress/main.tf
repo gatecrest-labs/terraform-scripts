@@ -22,6 +22,8 @@ locals {
       spec = {
         type           = "LoadBalancer"
         loadBalancerIP = var.ingress_ip
+        # Keeps the user's address, which apps use for lockouts and audit logs.
+        externalTrafficPolicy = "Local"
       }
     }
 
@@ -82,5 +84,6 @@ resource "helm_release" "traefik" {
   repository       = "https://traefik.github.io/charts"
   chart            = "traefik"
   version          = var.chart_version
+  timeout          = 900
   values           = [yamlencode(local.traefik_values)]
 }

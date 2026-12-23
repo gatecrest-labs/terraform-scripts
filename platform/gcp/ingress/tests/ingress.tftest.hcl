@@ -28,6 +28,14 @@ run "entry_point_is_internal_only" {
     error_message = "The load balancer must use the reserved address."
   }
   assert {
+    condition     = yamldecode(helm_release.traefik.values[0]).service.spec.externalTrafficPolicy == "Local"
+    error_message = "Apps need the user's real address for lockouts and audit logs."
+  }
+  assert {
+    condition     = helm_release.traefik.timeout == 900
+    error_message = "A new cluster needs longer than the default to add a node and load balancer."
+  }
+  assert {
     condition     = yamldecode(helm_release.traefik.values[0]).ports.web.http.redirections.entryPoint.to == "websecure"
     error_message = "HTTP must redirect to HTTPS."
   }

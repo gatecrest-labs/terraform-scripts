@@ -79,7 +79,7 @@ using the addresses in `vpn_bgp_addresses`. The cloud ASN is `64514` unless you 
 |---|---|---|
 | Your users | `ingress_ip` | TCP 443 (and 80, which redirects) |
 | `pods_cidr` (default `10.61.0.0/16`) | Check Point MDS, SmartEvent and log servers | TCP 443 |
-| `pods_cidr` | RADIUS, TACACS+, LDAP, SMTP, SNMP, as you use them | the usual ports |
+| `pods_cidr` | RADIUS, TACACS+, LDAP, SNMP, as you use them | the usual ports |
 
 **Over VPN your systems see pod addresses, not the NAT address.** Allow `pods_cidr` in firewall
 rules and in any trusted-client lists on the management server. `nat_egress_ip` is only what
@@ -143,6 +143,7 @@ That password is published, so never put real data in demo mode.
 ```bash
 terraform -chdir=chkhealth/gcp apply
 scripts/set-secrets.sh chkhealth chkhealth-secrets SECRET_KEY CP_API_KEY
+kubectl rollout status -n chkhealth deploy/chkhealth
 kubectl exec -it -n chkhealth deploy/chkhealth -- .venv/bin/python manage_users.py add admin --role admin
 ```
 
@@ -154,6 +155,10 @@ kubectl exec -it -n chkhealth deploy/chkhealth -- .venv/bin/python manage_users.
 
 Other settings from chkHealth's `.env.example` go in `extra_env`, and secret ones in
 `extra_secret_keys`.
+
+**Scheduled email does not work here yet.** chkHealth reads its mail settings from a file in its
+program folder, which this Terraform does not supply. Scheduled jobs can be saved, but their
+reports cannot be emailed.
 
 **Update chkHealth:** run `build-push.sh` again, set the new `image`, and apply.
 

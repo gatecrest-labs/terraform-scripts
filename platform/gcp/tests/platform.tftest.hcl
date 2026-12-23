@@ -1,4 +1,5 @@
 mock_provider "google" {}
+mock_provider "google-beta" {}
 mock_provider "random" {}
 
 variables {
@@ -22,6 +23,14 @@ run "private_encrypted_cluster" {
     error_message = "Autopilot is expected."
   }
   assert {
+    condition     = google_container_cluster.this.master_authorized_networks_config[0].gcp_public_cidrs_access_enabled == false
+    error_message = "Only the listed ranges may reach the API."
+  }
+  assert {
+    condition     = google_project_service_identity.gke.service == "container.googleapis.com"
+    error_message = "The GKE service agent must exist before it is granted the key."
+  }
+  assert {
     condition     = length(module.vpn) == 0
     error_message = "VPN is off by default."
   }
@@ -35,6 +44,7 @@ run "vpn_when_enabled" {
     vpn_peer_ip       = "203.0.113.10"
     vpn_peer_asn      = 65010
     vpn_shared_secret = "example-shared-secret-value"
+    onprem_cidrs      = ["192.168.0.0/16"]
   }
 
   assert {
@@ -47,7 +57,8 @@ run "vpn_without_peer_details_is_rejected" {
   command = plan
 
   variables {
-    enable_vpn = true
+    enable_vpn   = true
+    onprem_cidrs = ["192.168.0.0/16"]
   }
 
   expect_failures = [var.vpn_peer_ip, var.vpn_peer_asn, var.vpn_shared_secret]
@@ -84,4 +95,17 @@ run "private_endpoint_is_reachable_over_vpn" {
     condition     = contains(local.vpn_advertised_cidrs, "172.16.0.0/28")
     error_message = "Your firewall needs a route to the private Kubernetes API."
   }
+}
+
+run "vpn_without_office_ranges_is_rejected" {
+  command = plan
+
+  variables {
+    enable_vpn        = true
+    vpn_peer_ip       = "203.0.113.10"
+    vpn_peer_asn      = 65010
+    vpn_shared_secret = "example-shared-secret-value"
+  }
+
+  expect_failures = [var.onprem_cidrs]
 }

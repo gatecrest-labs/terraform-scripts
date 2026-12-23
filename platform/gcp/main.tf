@@ -3,6 +3,11 @@ provider "google" {
   region  = var.region
 }
 
+provider "google-beta" {
+  project = var.project_id
+  region  = var.region
+}
+
 locals {
   # The private API address also has to be announced to your firewall.
   vpn_advertised_cidrs = concat(
@@ -59,6 +64,16 @@ module "vpn" {
   advertised_cidrs = local.vpn_advertised_cidrs
 }
 
+# On a new project the GKE service agent may not exist yet, so ask for it explicitly.
+resource "google_project_service_identity" "gke" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "container.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
 # A dedicated node identity instead of the project's default compute account.
 resource "google_service_account" "nodes" {
   account_id   = "${var.name}-nodes"
@@ -100,6 +115,8 @@ resource "google_kms_crypto_key_iam_member" "gke" {
   crypto_key_id = google_kms_crypto_key.secrets.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:service-${data.google_project.this.number}@container-engine-robot.iam.gserviceaccount.com"
+
+  depends_on = [google_project_service_identity.gke]
 }
 
 resource "google_container_cluster" "this" {
@@ -123,6 +140,9 @@ resource "google_container_cluster" "this" {
   }
 
   master_authorized_networks_config {
+    # Otherwise any Google Cloud public address could also reach the API.
+    gcp_public_cidrs_access_enabled = false
+
     dynamic "cidr_blocks" {
       for_each = var.authorized_cidrs
       content {

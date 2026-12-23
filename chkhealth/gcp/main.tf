@@ -29,6 +29,9 @@ locals {
     DEMO_DATA_DIR = "/app/data/demo"
     } : {
     CP_MDS_PRIMARY = var.mds_primary
+    # The app writes these beside its code by default, where it cannot.
+    CONFIG_DELTA_JOBS_FILE = "/app/data/config_delta_jobs.json"
+    RULE_HYGIENE_JOBS_FILE = "/app/data/rule_hygiene_jobs.json"
   }
 
   env = merge({ COOKIE_SECURE = "true" }, var.extra_env, local.mode_env)

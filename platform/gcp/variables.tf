@@ -75,6 +75,11 @@ variable "onprem_cidrs" {
   description = "Your own networks. The plan fails if they overlap the cloud ranges."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = !var.enable_vpn || length(var.onprem_cidrs) > 0
+    error_message = "List your networks in onprem_cidrs when enable_vpn is true, so overlaps are caught."
+  }
 }
 
 variable "enable_vpn" {

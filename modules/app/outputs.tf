@@ -1,0 +1,19 @@
+output "namespace" {
+  description = "Namespace the app runs in."
+  value       = var.name
+}
+
+output "hostname" {
+  description = "Host name the app is served on."
+  value       = var.hostname
+}
+
+output "service_url" {
+  description = "Address other apps in the cluster use."
+  value       = "http://${var.name}.${var.name}.svc.cluster.local:${var.port}"
+}
+
+output "secret_name" {
+  description = "Secret the app reads, or null when it needs none."
+  value       = local.secret_name
+}

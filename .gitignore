@@ -22,6 +22,7 @@ kubeconfig*
 # Local tooling
 .DS_Store
 .superpowers/
+docs/superpowers/
 
 # Modules take their provider versions from the folder that calls them.
 modules/**/.terraform.lock.hcl

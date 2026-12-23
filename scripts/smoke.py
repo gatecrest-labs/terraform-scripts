@@ -30,6 +30,12 @@ APPS = {
         "vars": ["mds_primary=mds.example.invalid"],
         "add_user": [".venv/bin/python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
     },
+    "4thealth-plus": {
+        "vars": ["fmg_host=fmg.example.invalid"],
+        "add_user": ["python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
+    },
+    # Demo mode has its own sign-in, so no user is added.
+    "4thealth-plus:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
 }
 
 
@@ -43,7 +49,7 @@ def run(*args, check=True, **kwargs):
 def app_spec(app):
     variables = ["project_id=example-project", "image=example.invalid/app:1", "hostname=app.example.internal"]
     variables += APPS[app]["vars"]
-    folder = ROOT / app / "gcp"
+    folder = ROOT / app.split(":")[0] / "gcp"
     run("terraform", f"-chdir={folder}", "init", "-backend=false", "-input=false")
     with tempfile.TemporaryDirectory() as empty:
         args = ["terraform", f"-chdir={folder}", "console", f"-state={empty}/none.tfstate"]
@@ -57,13 +63,13 @@ def build(app, ref, work):
         line.split("=", 1)
         for line in (ROOT / "scripts/apps.env").read_text().splitlines()
         if line and not line.startswith("#")
-    )[app]
+    )[app.split(":")[0]]
     src = work / "src"
     run("git", "init", "-q", str(src))
     run("git", "-C", str(src), "fetch", "-q", "--depth", "1", repo, ref)
     run("git", "-C", str(src), "checkout", "-q", "FETCH_HEAD")
-    tag = f"smoke-{app}:latest"
-    dockerfile = ROOT / app / "Dockerfile"
+    tag = f"smoke-{app.split(':')[0]}:latest"
+    dockerfile = ROOT / app.split(":")[0] / "Dockerfile"
     extra = ["-f", str(dockerfile)] if dockerfile.exists() else []
     run("docker", "build", "-q", "--platform", "linux/amd64", "-t", tag, *extra, str(src))
     return tag
@@ -72,8 +78,9 @@ def build(app, ref, work):
 class Pod:
     def __init__(self, app, spec, image, work):
         self.app, self.spec, self.image, self.work = app, spec, image, work
-        self.volume = f"smoke-{app}-data"
-        self.names = [f"smoke-{app}"] + [f"smoke-{app}-{n}" for n in spec.get("extra_containers", {})]
+        label = app.replace(":", "-")
+        self.volume = f"smoke-{label}-data"
+        self.names = [f"smoke-{label}"] + [f"smoke-{label}-{n}" for n in spec.get("extra_containers", {})]
 
     def hardening(self):
         uid = str(self.spec["run_as_uid"])
@@ -110,12 +117,22 @@ class Pod:
             args += ["-v", f"{local}:{path}:ro"]
         return args
 
+    def linked(self, command):
+        links = [f"file:{p}" for p in self.spec.get("linked_files", [])]
+        links += [f"dir:{p}" for p in self.spec.get("linked_dirs", [])]
+        if not links:
+            return command
+        script = (ROOT / "modules/app/link.sh").read_text()
+        return ["sh", "-c", script, "link", self.spec["data_mount_path"], *links, "--", *command]
+
     def start(self):
-        env = dict(self.spec["env"], SECRET_KEY="smoke-test-secret-key-0123456789abcdef")
-        env_args = [arg for k, v in env.items() for arg in ("-e", f"{k}={v}")]
-        commands = [self.spec.get("command", [])] + list(self.spec.get("extra_containers", {}).values())
-        for index, (name, command) in enumerate(zip(self.names, commands)):
+        base = dict(self.spec["env"], SECRET_KEY="smoke-test-secret-key-0123456789abcdef")
+        processes = [(self.spec.get("command", []), {})]
+        processes += [(c["command"], c.get("env", {})) for c in self.spec.get("extra_containers", {}).values()]
+        for index, (name, (command, own_env)) in enumerate(zip(self.names, processes)):
+            env_args = [arg for k, v in {**base, **own_env}.items() for arg in ("-e", f"{k}={v}")]
             network = ["-p", f"127.0.0.1:18099:{self.spec['port']}"] if index == 0 else ["--network", f"container:{self.names[0]}"]
+            command = self.linked(command) if command else []
             entry = ["--entrypoint", command[0]] if command else []
             run("docker", "run", "-d", "--name", name, *self.hardening(), *network, *env_args,
                 *self.mounts(), *entry, self.image, *command[1:])
@@ -137,6 +154,8 @@ class Pod:
 
     def stray_writes(self):
         mounted = [self.spec["data_mount_path"], *self.spec.get("file_mounts", {}), *self.spec.get("config_files", {})]
+        # Links made at start are meant to be there; what they point at is on the disk.
+        mounted += self.spec.get("linked_files", []) + self.spec.get("linked_dirs", [])
         stray = set()
         for name in self.names:
             for line in run("docker", "diff", name).stdout.splitlines():
@@ -151,14 +170,14 @@ class Pod:
         return sorted(stray)
 
 
-def sign_in():
+def sign_in(username="smoke", password=PASSWORD):
     base = "http://127.0.0.1:18099/login"
     # The app marks its cookie Secure; send it over this local plain-HTTP connection anyway.
     jar = http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https")))
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     page = opener.open(base, timeout=10).read().decode()
     token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', page)
-    form = {"username": "smoke", "password": PASSWORD}
+    form = {"username": username, "password": password}
     if token:
         form["csrf_token"] = token.group(1)
     try:
@@ -187,8 +206,10 @@ def main():
             pod.prepare()
             pod.start()
             pod.wait_until_up()
-            run("docker", "exec", pod.names[0], *APPS[app]["add_user"])
-            if not sign_in():
+            if "add_user" in APPS[app]:
+                run("docker", "exec", pod.names[0], *APPS[app]["add_user"])
+            account = APPS[app].get("sign_in", ("smoke", PASSWORD))
+            if not sign_in(*account):
                 failures.append("sign-in failed before the restart")
             time.sleep(20)  # give background jobs a chance to write
             failures += [f"written outside the data disk: {p}" for p in pod.stray_writes()]
@@ -196,7 +217,7 @@ def main():
             pod.prepare()
             pod.start()
             pod.wait_until_up()
-            if not sign_in():
+            if not sign_in(*account):
                 failures.append("the user was lost in the restart")
             for name in pod.names:
                 state = run("docker", "inspect", "-f", "{{.State.Running}}", name).stdout.strip()

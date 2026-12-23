@@ -36,6 +36,7 @@ Terraform adds its own route to it.
 | `platform/gcp` | VPC, Cloud NAT with a fixed address, internal address, GKE Autopilot cluster with private nodes, KMS key, Artifact Registry, optional HA VPN |
 | `platform/gcp/ingress` | Traefik behind an internal load balancer, and a disk class that keeps disks |
 | `chkhealth/gcp` | chkHealth: one pod, one disk, HTTPS through Traefik |
+| `4thealth-plus/gcp` | 4tHealth+: one pod (web and collector), one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -133,7 +134,8 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | App | GKE support |
 |---|---|
 | chkHealth | [below](#chkhealth) |
-| 4tHealth, 4tHealth+, 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
+| 4tHealth+ | [below](#4thealth-1), not yet deployed by anyone |
+| 4tHealth, 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
 
 ### chkHealth
 
@@ -217,6 +219,63 @@ program folder, which this Terraform does not supply. Scheduled jobs can be save
 reports cannot be emailed.
 
 **Update chkHealth:** run `build-push.sh` again, set the new `image`, and apply.
+
+### 4tHealth+
+
+Steps 1 and 3 must be done first.
+
+**1. Build and push the image**, and confirm it arrived.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh 4thealth-plus main "$REGISTRY"
+gcloud artifacts docker images list "$REGISTRY" --include-tags
+```
+
+**2. Deploy in demo mode.**
+
+```bash
+cp 4thealth-plus/gcp/terraform.tfvars.example 4thealth-plus/gcp/terraform.tfvars
+# Edit it: project_id and hostname, and replace the whole image line.
+terraform -chdir=4thealth-plus/gcp init
+terraform -chdir=4thealth-plus/gcp apply
+kubectl get pods -n 4thealth-plus --watch
+```
+
+**3. Open it.** Either point DNS at `ingress_ip`, or without a VPN:
+
+```bash
+kubectl port-forward -n 4thealth-plus svc/app-4thealth-plus 8100:8100
+```
+
+Then open `http://localhost:8100` and sign in as `demo-admin` with `gatecrest-demo`. If the
+sign-in page just reloads, set `extra_env = { COOKIE_SECURE = "false" }` for the test.
+
+**4. Switch to your environment.** Demo mode refuses changes, so do this even to test that changes
+are kept. Without a FortiManager, use a made-up `fmg_host`; sign-in and the Admin pages still work.
+Set `demo_mode = false` and `fmg_host`, then:
+
+```bash
+terraform -chdir=4thealth-plus/gcp apply
+scripts/set-secrets.sh 4thealth-plus 4thealth-plus-secrets SECRET_KEY FMG_API_TOKEN
+kubectl rollout status -n 4thealth-plus deploy/4thealth-plus
+kubectl exec -it -n 4thealth-plus deploy/4thealth-plus -c 4thealth-plus -- python manage_users.py add admin --role admin
+```
+
+The pod now shows `2/2`: the web app and the collector.
+
+**Your infrastructure targets.** `infra_targets.json` holds tokens, so it goes in a secret. Set
+`use_infra_targets_file = true`, apply, then:
+
+```bash
+scripts/set-secret-file.sh 4thealth-plus 4thealth-plus-files infra_targets.json
+```
+
+`naming.yaml`, `review_requirements.yaml` and `protocol_severity.json` are optional: point the
+matching `..._file` variable at your copy.
+
+**Known limit.** If the pod is stopped without warning, the newest login and host history can be
+lost. Set backup folders under `/app/data`, such as the default `/app/data/backups`.
 
 ## Removing things
 

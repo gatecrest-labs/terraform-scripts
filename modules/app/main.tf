@@ -72,6 +72,14 @@ resource "kubernetes_deployment_v1" "this" {
         automount_service_account_token = false
         enable_service_links            = false
 
+        # The images are built for amd64. GKE Autopilot adds this itself if it is missing.
+        toleration {
+          key      = "kubernetes.io/arch"
+          operator = "Equal"
+          value    = "amd64"
+          effect   = "NoSchedule"
+        }
+
         security_context {
           run_as_non_root = true
           run_as_user     = var.run_as_uid
@@ -113,8 +121,16 @@ resource "kubernetes_deployment_v1" "this" {
           }
 
           resources {
-            requests = { cpu = var.resources.cpu_request, memory = var.resources.memory_request }
-            limits   = { cpu = var.resources.cpu_limit, memory = var.resources.memory_limit }
+            requests = {
+              cpu                 = var.resources.cpu_request
+              memory              = var.resources.memory_request
+              "ephemeral-storage" = var.resources.ephemeral_storage
+            }
+            limits = {
+              cpu                 = var.resources.cpu_limit
+              memory              = var.resources.memory_limit
+              "ephemeral-storage" = var.resources.ephemeral_storage
+            }
           }
 
           readiness_probe {
@@ -154,6 +170,15 @@ resource "kubernetes_deployment_v1" "this" {
   }
 
   wait_for_rollout = false
+
+  # Written by the cluster or by "kubectl rollout restart", not by this module.
+  lifecycle {
+    ignore_changes = [
+      metadata[0].annotations["autopilot.gke.io/resource-adjustment"],
+      metadata[0].annotations["autopilot.gke.io/warden-version"],
+      spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"],
+    ]
+  }
 }
 
 resource "kubernetes_service_v1" "this" {

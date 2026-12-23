@@ -1,8 +1,9 @@
 # GCP (GKE)
 
 > **Partly tested.** On 2026-12-23 the platform, entry point and chkHealth in demo mode were
-> deployed, and the app was used through `kubectl port-forward`. The VPN, HTTPS access through the
-> entry point, and use with a real Check Point server have **not** been tested. Please report what
+> deployed. The app was used through `kubectl port-forward`, and HTTPS routing through the entry
+> point was checked the same way. The VPN, the internal load balancer address and use with a real
+> Check Point server have **not** been tested. Please report what
 > you find. It creates billed resources; see the [warning](../README.md#read-this-first).
 
 This builds on **GKE**, Google's Kubernetes service. (EKS is Amazon's; see [aws.md](aws.md).)

@@ -89,6 +89,8 @@ variable "resources" {
     memory_request = string
     cpu_limit      = string
     memory_limit   = string
+    # Scratch space. GKE Autopilot requires the request and limit to match.
+    ephemeral_storage = optional(string, "1Gi")
   })
   default = {
     cpu_request    = "250m"

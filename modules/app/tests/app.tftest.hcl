@@ -109,3 +109,17 @@ run "a_retained_disk_can_be_reattached" {
     error_message = "The claim must bind the named volume."
   }
 }
+
+# GKE Autopilot adds these itself; declaring them stops every plan wanting to remove them.
+run "autopilot_defaults_are_declared" {
+  command = plan
+
+  assert {
+    condition     = kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].resources[0].requests["ephemeral-storage"] == "1Gi" && kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].resources[0].limits["ephemeral-storage"] == "1Gi"
+    error_message = "Scratch disk space must be declared."
+  }
+  assert {
+    condition     = one([for t in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].toleration : t.value if t.key == "kubernetes.io/arch"]) == "amd64"
+    error_message = "The amd64 toleration must be declared."
+  }
+}

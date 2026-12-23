@@ -16,4 +16,4 @@ while IFS= read -r dir; do
   tflint --chdir="${dir}"
 done < <(find . -name '*.tf' -not -path '*/.terraform/*' -not -path './.superpowers/*' -exec dirname {} \; | sort -u)
 
-trivy config --quiet --severity HIGH,CRITICAL --exit-code 1 --skip-dirs '**/.terraform' .
+trivy config --quiet --severity HIGH,CRITICAL --exit-code 1 --skip-dirs '**/.terraform' --skip-dirs '.superpowers' .

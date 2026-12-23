@@ -1,0 +1,24 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.tf
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+*_override.tf
+
+# Keys, certificates and environment files
+*.pem
+*.key
+*.crt
+.env
+kubeconfig*
+
+# Local tooling
+.DS_Store
+.superpowers/

@@ -92,3 +92,19 @@ variable "data_volume_name" {
   type        = string
   default     = null
 }
+
+variable "resources" {
+  description = "CPU and memory for the app. Raise the memory if the pod is OOMKilled."
+  type = object({
+    cpu_request    = string
+    memory_request = string
+    cpu_limit      = string
+    memory_limit   = string
+  })
+  default = {
+    cpu_request    = "250m"
+    memory_request = "512Mi"
+    cpu_limit      = "1"
+    memory_limit   = "1Gi"
+  }
+}

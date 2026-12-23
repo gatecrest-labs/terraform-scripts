@@ -55,6 +55,8 @@ locals {
 module "app" {
   source = "../../modules/app"
 
+  resources = var.resources
+
   name             = "4tanalyst"
   image            = var.image
   hostname         = var.hostname

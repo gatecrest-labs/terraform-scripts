@@ -64,6 +64,8 @@ locals {
 module "app" {
   source = "../../modules/app"
 
+  resources = var.resources
+
   name             = "4texecutive"
   image            = var.image
   hostname         = var.hostname

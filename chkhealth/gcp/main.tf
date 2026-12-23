@@ -48,6 +48,8 @@ locals {
 module "app" {
   source = "../../modules/app"
 
+  resources = var.resources
+
   name                      = "chkhealth"
   image                     = var.image
   hostname                  = var.hostname

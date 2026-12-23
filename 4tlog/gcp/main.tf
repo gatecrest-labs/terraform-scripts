@@ -27,7 +27,8 @@ locals {
     env = merge(
       { COOKIE_SECURE = "true", TRUSTED_PROXY_COUNT = "1", DATA_DIR = "/app/data" },
       var.extra_env,
-      var.demo_mode ? { DEMO_MODE = "true" } : {},
+      # Demo databases go apart, so invented figures never reach your history.
+      var.demo_mode ? { DEMO_MODE = "true", DATA_DIR = "/app/data/demo" } : {},
     )
 
     # Starting content for every file the app writes. An existing file is never replaced.
@@ -50,6 +51,8 @@ locals {
 
 module "app" {
   source = "../../modules/app"
+
+  resources = var.resources
 
   name             = "4tlog"
   image            = var.image

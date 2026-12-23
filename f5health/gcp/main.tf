@@ -50,6 +50,8 @@ locals {
 module "app" {
   source = "../../modules/app"
 
+  resources = var.resources
+
   name             = "f5health"
   image            = var.image
   hostname         = var.hostname

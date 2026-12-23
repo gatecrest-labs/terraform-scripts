@@ -291,8 +291,10 @@ The pod now shows `2/2`: the web app and the collector.
 scripts/set-secret-file.sh 4thealth-plus 4thealth-plus-files infra_targets.json
 ```
 
-`naming.yaml`, `review_requirements.yaml` and `protocol_severity.json` are optional: point the
-matching `..._file` variable at your copy.
+**Your standards files.** The pod starts with the app's example `naming.yaml` and
+`review_requirements.yaml`. To use your own, point `naming_file` or `review_requirements_file`
+at your copy. `naming_file` is used on the first start only: after that, edit naming standards in
+the Admin page, which keeps your changes. `protocol_severity.json` is optional.
 
 **Known limit.** If the pod is stopped without warning, the newest login and host history can be
 lost. Set backup folders under `/app/data`, such as the default `/app/data/backups`.
@@ -317,8 +319,9 @@ kubectl exec -it -n 4thealth deploy/4thealth -- python manage_users.py add admin
 Point DNS at `ingress_ip`, or without a VPN run
 `kubectl port-forward -n 4thealth svc/app-4thealth 8100:8100` and open `http://localhost:8100`.
 
-Infrastructure targets and your own standards files work as for 4tHealth+, using the `4thealth`
-namespace and the `4thealth-files` secret. The pod runs one web process, so scheduled reports are
+Infrastructure targets work as for 4tHealth+, using the `4thealth` namespace and the
+`4thealth-files` secret. The image has its own standards files; `naming_file` and
+`review_requirements_file` replace them, read-only. The pod runs one web process, so scheduled reports are
 sent once.
 
 ### 4tLog
@@ -393,6 +396,9 @@ scripts/set-secrets.sh 4texecutive 4texecutive-secrets SECRET_KEY
 kubectl rollout status -n 4texecutive deploy/4texecutive
 kubectl exec -it -n 4texecutive deploy/4texecutive -- python manage_users.py create admin 'CHOOSE-A-PASSWORD'
 ```
+
+Save the `SECRET_KEY` somewhere safe and enter the same value every time you set secrets: source
+tokens are encrypted with it, and a new one makes them unreadable.
 
 Name the first user `admin`: that name is in the administrators group. The password stays in your
 shell history, so change it afterwards. Without a VPN run
@@ -521,6 +527,10 @@ The secret does not exist yet. Run `set-secrets.sh`; the pod starts by itself.
 Read why with `kubectl logs -n APP deploy/APP --previous`, where `APP` is the namespace, such
 as `chkhealth`. A `SECRET_KEY` error means
 the secret is missing that key.
+
+**The pod restarts and `kubectl describe pod` shows `OOMKilled`.**
+It ran out of memory. Set `resources` in the app's `terraform.tfvars` with a larger
+`memory_request` and `memory_limit`, and apply.
 
 **The pod stays `Pending`.**
 Run `kubectl describe pod -n APP`. Autopilot can take a few minutes to add capacity; a quota

@@ -37,3 +37,6 @@ smtp_config.json
 credentials.yaml
 */gcp/policy_db.json
 */gcp/device_zone_map.yaml
+*/gcp/naming.yaml
+*/gcp/review_requirements.yaml
+*/gcp/protocol_severity.json

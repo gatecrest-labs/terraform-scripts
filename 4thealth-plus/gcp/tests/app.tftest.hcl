@@ -88,3 +88,18 @@ run "targets_file_comes_from_a_secret" {
     error_message = "It holds tokens, so it must come from a secret."
   }
 }
+
+run "naming_standards_can_be_edited_and_are_kept" {
+  command = plan
+  variables {
+    demo_mode = true
+  }
+  assert {
+    condition     = strcontains(local.app_spec.file_mounts["/app/naming.yaml"], "platforms:") && !contains(keys(local.app_spec.config_files), "/app/naming.yaml")
+    error_message = "The Admin page writes naming.yaml, so it lives on the disk with a usable starting content."
+  }
+  assert {
+    condition     = contains(keys(local.app_spec.config_files), "/app/naming.example.yaml") && strcontains(local.app_spec.config_files["/app/review_requirements.yaml"], "risk_levels:")
+    error_message = "Reset to defaults and the review requirements need their files."
+  }
+}

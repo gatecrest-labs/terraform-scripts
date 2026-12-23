@@ -39,17 +39,25 @@ locals {
     { for n in local.blanks : "/app/${n}.json" => "" },
     {
       "/app/api_tokens.json" = jsonencode({ tokens = [] })
-      "/app/policy_db.json"  = jsonencode({ zones = {}, policies = [] })
+      # Edited from the Admin page. naming_file is only what it starts with.
+      "/app/naming.yaml"    = var.naming_file == null ? local.default_naming : file(var.naming_file)
+      "/app/policy_db.json" = jsonencode({ zones = {}, policies = [] })
       # The default backup folder is not writable in the container.
       "/app/backup_config.json" = jsonencode({ backup_dir = "/app/data/backups" })
     },
   )
 
-  optional_files = {
-    "/app/naming.yaml"              = var.naming_file
-    "/app/review_requirements.yaml" = var.review_requirements_file
-    "/app/protocol_severity.json"   = var.protocol_severity_file
-  }
+  # The app's image has no standards files. These are copies of its examples.
+  default_naming = file("${path.module}/defaults/naming.yaml")
+
+  # Read-only settings. The example naming file is what "Reset to defaults" copies.
+  config_files = merge(
+    {
+      "/app/naming.example.yaml"      = local.default_naming
+      "/app/review_requirements.yaml" = var.review_requirements_file == null ? file("${path.module}/defaults/review_requirements.yaml") : file(var.review_requirements_file)
+    },
+    var.protocol_severity_file == null ? {} : { "/app/protocol_severity.json" = file(var.protocol_severity_file) },
+  )
 
   env = merge(
     {
@@ -73,7 +81,7 @@ locals {
     file_mounts     = local.file_mounts
     linked_files    = [for n in ["login_events", "host_metrics", "ai_usage", "psirt"] : "/app/${n}.db"]
     linked_dirs     = ["/app/backups", "/app/.demo-data"]
-    config_files    = { for path, source in local.optional_files : path => file(source) if source != null }
+    config_files    = local.config_files
     secret_files    = var.use_infra_targets_file ? { "/app/infra_targets.json" = "infra_targets.json" } : {}
     secret_keys     = var.demo_mode ? [] : concat(["SECRET_KEY", "FMG_API_TOKEN"], var.extra_secret_keys)
     extra_containers = {
@@ -85,6 +93,8 @@ locals {
 
 module "app" {
   source = "../../modules/app"
+
+  resources = var.resources
 
   name             = "4thealth-plus"
   image            = var.image

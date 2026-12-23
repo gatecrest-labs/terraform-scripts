@@ -32,6 +32,9 @@ APPS = {
     },
     "4thealth-plus": {
         "vars": ["fmg_host=fmg.example.invalid"],
+        # A change made from the Admin page, checked again after the restart.
+        "change": ["python", "-c", "from app import naming_standards as n; from app.planner import standards as s; d = s.load_naming(); d['smoke_marker'] = 'kept'; n.atomic_write_text(n._NAMING_PATH, n.yaml.safe_dump(d))"],
+        "changed": ["python", "-c", "from app.planner import standards as s; assert s.load_naming()['smoke_marker'] == 'kept'"],
         "add_user": ["python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
     },
     "4thealth": {
@@ -269,6 +272,8 @@ def main():
                 failures.append("sign-in failed before the restart")
             if "refused" in APPS[app] and not is_refused(APPS[app]["refused"]):
                 failures.append(f"{APPS[app]['refused']} answered without a token")
+            if "change" in APPS[app]:
+                run("docker", "exec", "-e", "SECRET_KEY=smoke-test-secret-key-0123456789abcdef", pod.names[0], *APPS[app]["change"])
             time.sleep(20)  # give background jobs a chance to write
             failures += [f"written outside the data disk: {p}" for p in pod.stray_writes()]
             pod.stop()
@@ -277,6 +282,8 @@ def main():
             pod.wait_until_up()
             if not sign_in(*account, path=APPS[app].get("login_path", "/login")):
                 failures.append("the user was lost in the restart")
+            if "changed" in APPS[app] and run("docker", "exec", "-e", "SECRET_KEY=smoke-test-secret-key-0123456789abcdef", pod.names[0], *APPS[app]["changed"], check=False).returncode:
+                failures.append("the change made before the restart was lost")
             for name in pod.names:
                 state = run("docker", "inspect", "-f", "{{.State.Running}}", name).stdout.strip()
                 if state != "true":

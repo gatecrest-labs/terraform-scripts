@@ -43,3 +43,14 @@ run "demo_mode_is_one_process_with_no_secrets" {
     error_message = "Demo polls in the web process."
   }
 }
+
+run "demo_data_stays_apart_from_real_history" {
+  command = plan
+  variables {
+    demo_mode = true
+  }
+  assert {
+    condition     = local.app_spec.env["DATA_DIR"] == "/app/data/demo"
+    error_message = "Invented figures must not end up in the real databases."
+  }
+}

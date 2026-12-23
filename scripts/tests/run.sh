@@ -134,4 +134,10 @@ check "the app's Dockerfile in this repo is used" grep -q -- "--file ${work}/tre
 "${work}/tree/scripts/build-push.sh" plain HEAD registry.invalid/r >/dev/null 2>&1
 check "otherwise the repository's own is used" bash -c 'grep -q "^docker build" "$0" && ! grep -q -- --file "$0"' "${work}/calls"
 
+for dir in "${root}"/*/gcp; do
+  app="$(basename "$(dirname "${dir}")")"
+  [ -f "${dir}/main.tf" ] && [ "${app}" != platform ] &&
+    check "${app} lets you change its CPU and memory" grep -qE '^ +resources += var\.resources$' "${dir}/main.tf"
+done
+
 exit "${failed}"

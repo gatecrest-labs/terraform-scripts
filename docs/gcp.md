@@ -404,7 +404,7 @@ Name the first user `admin`: that name is in the administrators group. The passw
 shell history, so change it afterwards. Without a VPN run
 `kubectl port-forward -n 4texecutive svc/app-4texecutive 8200:8200` and open `http://localhost:8200`.
 
-**Adding the other apps as sources.** Sources must be `https://` addresses. For apps on this
+**Adding the other apps as sources.** See also [Connecting the apps](#connecting-the-apps). Sources must be `https://` addresses. For apps on this
 cluster, list their host names in `app_hostnames`, and if their certificate is from the test
 script or a private CA, set `ca_certificate_file`. Then apply, and add each source in the Admin
 page as `https://its-host-name`, with a token created in that app. Keep certificate
@@ -443,6 +443,45 @@ Until the secret exists the pod stays at `ContainerCreating`. Delete your local
 Token changes made in the admin page are kept across restarts, until you set the secret again.
 For your own policy and zone data, set `policy_db_file` and `zone_map_file`. The connection from
 4tAnalyst to 4tHealth's zone policy API on the same cluster is not set up.
+
+## Connecting the apps
+
+Apps on the same cluster reach each other by their `https://` host names, through the entry
+point, using a token you create in the app being read.
+
+| From | To | What for |
+|---|---|---|
+| 4tExecutive | 4tHealth or 4tHealth+, 4tLog, chkHealth, f5Health | Executive summaries |
+| 4tHealth+ | 4tLog | Log hygiene and usage |
+
+Not yet tried on a cluster. 4tSuite, which adds one sign-in across the apps, is not supported
+here yet.
+
+**1. Let the calling app find the others.** In the `terraform.tfvars` of 4tExecutive or 4tHealth+:
+
+```hcl
+app_hostnames = ["4tlog.example.internal", "4thealth.example.internal"]
+# Only if the certificate is the test one or from a private CA:
+ca_certificate_file = "../../certs/tls.crt"
+```
+
+Apply that app again. One certificate must cover every host name, as a wildcard one does. With
+`ca_certificate_file` set, only certificates signed by what is in that file are trusted. If the
+app also calls public services or a management server with its own authority, put those in the
+same file.
+
+**2. Create a token in the app being read.**
+
+- 4tHealth, 4tHealth+ and 4tLog: in the Admin page, turn on **External API** and create a token.
+- chkHealth and f5Health: choose a random value of 32 characters or more
+  (`openssl rand -hex 32`), add `EXECUTIVE_API_TOKEN` to `extra_secret_keys`, apply, and run
+  `set-secrets.sh` with every key again, including this one.
+
+**3. Enter the address and token.** Use `https://the-host-name`, and leave certificate
+verification on.
+
+- 4tExecutive: **Admin**, then **Sources**.
+- 4tHealth+: **Admin**, then **Log Hygiene**.
 
 ## Removing things
 

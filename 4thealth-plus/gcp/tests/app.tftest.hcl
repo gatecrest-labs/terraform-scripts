@@ -6,7 +6,13 @@ mock_provider "google" {
     }
   }
 }
-mock_provider "kubernetes" {}
+mock_provider "kubernetes" {
+  mock_data "kubernetes_service_v1" {
+    defaults = {
+      spec = [{ cluster_ip = "10.0.0.10" }]
+    }
+  }
+}
 
 variables {
   project_id = "example-project"
@@ -101,5 +107,33 @@ run "naming_standards_can_be_edited_and_are_kept" {
   assert {
     condition     = contains(keys(local.app_spec.config_files), "/app/naming.example.yaml") && strcontains(local.app_spec.config_files["/app/review_requirements.yaml"], "risk_levels:")
     error_message = "Reset to defaults and the review requirements need their files."
+  }
+}
+
+run "tlog_is_reached_through_the_entry_point_with_your_certificate" {
+  command = plan
+  variables {
+    fmg_host            = "fmg.example.internal"
+    app_hostnames       = ["4tlog.example.internal"]
+    ca_certificate_file = "tests/app.tftest.hcl"
+  }
+  assert {
+    condition     = jsonencode(module.app.host_aliases) == jsonencode({ "10.0.0.10" = ["4tlog.example.internal"] })
+    error_message = "The pod cannot look up your internal names by itself."
+  }
+  assert {
+    condition     = local.app_spec.env["REQUESTS_CA_BUNDLE"] == "/app/ca.pem" && contains(keys(local.app_spec.config_files), "/app/ca.pem")
+    error_message = "Verification stays on, with your certificate trusted."
+  }
+}
+
+run "nothing_changes_without_other_apps" {
+  command = plan
+  variables {
+    fmg_host = "fmg.example.internal"
+  }
+  assert {
+    condition     = length(module.app.host_aliases) == 0 && !contains(keys(local.app_spec.env), "REQUESTS_CA_BUNDLE")
+    error_message = "The usual list of trusted authorities is kept."
   }
 }

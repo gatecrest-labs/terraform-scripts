@@ -16,6 +16,16 @@ provider "kubernetes" {
   cluster_ca_certificate = base64decode(data.google_container_cluster.this.master_auth[0].cluster_ca_certificate)
 }
 
+# The entry point's address inside the cluster.
+data "kubernetes_service_v1" "entry_point" {
+  count = length(var.app_hostnames) == 0 ? 0 : 1
+
+  metadata {
+    name      = "traefik"
+    namespace = "traefik"
+  }
+}
+
 locals {
   # One gunicorn worker in demo mode: without SECRET_KEY each worker would make its own.
   command = [
@@ -57,6 +67,7 @@ locals {
       "/app/review_requirements.yaml" = var.review_requirements_file == null ? file("${path.module}/defaults/review_requirements.yaml") : file(var.review_requirements_file)
     },
     var.protocol_severity_file == null ? {} : { "/app/protocol_severity.json" = file(var.protocol_severity_file) },
+    var.ca_certificate_file == null ? {} : { "/app/ca.pem" = file(var.ca_certificate_file) },
   )
 
   env = merge(
@@ -66,6 +77,7 @@ locals {
       COLLECTOR_DB_PATH   = "/app/data/collector_state.db"
       RUN_SCHEDULERS      = var.demo_mode ? "inline" : "off"
     },
+    var.ca_certificate_file == null ? {} : { REQUESTS_CA_BUNDLE = "/app/ca.pem" },
     var.extra_env,
     var.demo_mode ? { DEMO_MODE = "true" } : { FMG_PRIMARY_HOST = var.fmg_host },
   )
@@ -95,6 +107,10 @@ module "app" {
   source = "../../modules/app"
 
   resources = var.resources
+
+  host_aliases = length(var.app_hostnames) == 0 ? {} : {
+    (data.kubernetes_service_v1.entry_point[0].spec[0].cluster_ip) = var.app_hostnames
+  }
 
   name             = "4thealth-plus"
   image            = var.image

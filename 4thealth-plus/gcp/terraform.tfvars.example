@@ -15,3 +15,7 @@ demo_mode = true
 # fmg_host               = "fmg.example.internal"
 # use_infra_targets_file = true
 # extra_secret_keys      = ["ANTHROPIC_API_KEY"]
+
+# To use 4tLog on the same cluster. See "Connecting the apps" in docs/gcp.md.
+# app_hostnames       = ["4tlog.example.internal"]
+# ca_certificate_file = "../../certs/tls.crt" # test or private CA certificates only

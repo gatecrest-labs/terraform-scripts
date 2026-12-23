@@ -76,6 +76,18 @@ variable "protocol_severity_file" {
   default     = null
 }
 
+variable "app_hostnames" {
+  description = "Host names of the other apps on this cluster, such as 4tLog, so this app can reach them through the entry point."
+  type        = list(string)
+  default     = []
+}
+
+variable "ca_certificate_file" {
+  description = "Path to the certificate (PEM) that signed the certificates of those apps, or null if they are publicly trusted. It replaces the usual list of trusted authorities."
+  type        = string
+  default     = null
+}
+
 variable "extra_env" {
   description = "Other non-secret settings from the app's .env.example."
   type        = map(string)

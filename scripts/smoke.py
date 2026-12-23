@@ -55,6 +55,27 @@ APPS = {
         "input": f"{PASSWORD}\n{PASSWORD}\n",
     },
     "4texecutive": {"vars": [], "add_user": ["python", "manage_users.py", "create", "smoke", PASSWORD]},
+    "4tanalyst": {
+        "vars": [],
+        "add_user": [
+            "python", "-c",
+            "import pty,sys,os,time\n"
+            "pid,fd=pty.fork()\n"
+            "if pid==0: os.execvp('python',['python','-m','fwanalyst_server.admin_cli','create-user','smoke','--role','admin'])\n"
+            "for _ in range(2):\n"
+            "    time.sleep(3); os.write(fd,(sys.argv[1]+'\\n').encode())\n"
+            "time.sleep(3); print(os.read(fd,4096).decode())\n"
+            "sys.exit(os.waitpid(pid,0)[1]>>8)",
+            PASSWORD,
+        ],
+        "login_path": "/admin/login",
+        "secrets": {
+            "/run/secrets-in/credentials.yaml":
+                "server:\n  auth_token: smoke-token\nweb_admin:\n  secret_key: smoke-secret-key-0123456789abcdef0123\n",
+        },
+        # Requests without the token must be refused.
+        "refused": "/mcp",
+    },
     # Demo mode has its own sign-in, so no user is added.
     "4thealth-plus:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
 }
@@ -98,6 +119,7 @@ def build(app, ref, work):
 
 class Pod:
     def __init__(self, app, spec, image, work):
+        self.secrets = APPS[app].get("secrets", {})
         self.app, self.spec, self.image, self.work = app, spec, image, work
         label = app.replace(":", "-")
         self.volume = f"smoke-{label}-data"
@@ -135,6 +157,11 @@ class Pod:
         for path, content in self.spec.get("config_files", {}).items():
             local = settings / pathlib.Path(path).name
             local.write_text(content)
+            args += ["-v", f"{local}:{path}:ro"]
+        for path, content in self.secrets.items():
+            local = settings / pathlib.Path(path).name
+            local.write_text(content)
+            local.chmod(0o644)
             args += ["-v", f"{local}:{path}:ro"]
         return args
 
@@ -174,7 +201,7 @@ class Pod:
         sys.exit(f"the app never answered on {url}\n{run('docker', 'logs', self.names[0], check=False).stderr[-3000:]}")
 
     def stray_writes(self):
-        mounted = [self.spec["data_mount_path"], *self.spec.get("file_mounts", {}), *self.spec.get("config_files", {})]
+        mounted = [self.spec["data_mount_path"], *self.spec.get("file_mounts", {}), *self.spec.get("config_files", {}), *self.secrets]
         # Links made at start are meant to be there; what they point at is on the disk.
         mounted += self.spec.get("linked_files", []) + self.spec.get("linked_dirs", [])
         stray = set()
@@ -191,8 +218,8 @@ class Pod:
         return sorted(stray)
 
 
-def sign_in(username="smoke", password=PASSWORD):
-    base = "http://127.0.0.1:18099/login"
+def sign_in(username="smoke", password=PASSWORD, path="/login"):
+    base = f"http://127.0.0.1:18099{path}"
     # The app marks its cookie Secure; send it over this local plain-HTTP connection anyway.
     jar = http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https")))
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -206,6 +233,14 @@ def sign_in(username="smoke", password=PASSWORD):
     except urllib.error.HTTPError:
         return False  # wrong user or password
     return "/login" not in response.url
+
+
+def is_refused(path):
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:18099{path}", timeout=10)
+    except urllib.error.HTTPError as error:
+        return error.code == 401
+    return False
 
 
 def main():
@@ -230,15 +265,17 @@ def main():
             if "add_user" in APPS[app]:
                 run("docker", "exec", "-i", pod.names[0], *APPS[app]["add_user"], input=APPS[app].get("input", ""))
             account = APPS[app].get("sign_in", ("smoke", PASSWORD))
-            if not sign_in(*account):
+            if not sign_in(*account, path=APPS[app].get("login_path", "/login")):
                 failures.append("sign-in failed before the restart")
+            if "refused" in APPS[app] and not is_refused(APPS[app]["refused"]):
+                failures.append(f"{APPS[app]['refused']} answered without a token")
             time.sleep(20)  # give background jobs a chance to write
             failures += [f"written outside the data disk: {p}" for p in pod.stray_writes()]
             pod.stop()
             pod.prepare()
             pod.start()
             pod.wait_until_up()
-            if not sign_in(*account):
+            if not sign_in(*account, path=APPS[app].get("login_path", "/login")):
                 failures.append("the user was lost in the restart")
             for name in pod.names:
                 state = run("docker", "inspect", "-f", "{{.State.Running}}", name).stdout.strip()

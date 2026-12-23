@@ -106,4 +106,32 @@ for dir in "${root}"/*/gcp; do
   [ -f "${dir}/main.tf" ] && check "the GCP guide says how to remove ${app}" grep -qF -- "-chdir=${app}/gcp destroy" <<<"${removing}"
 done
 
+start="${scripts}/../4tanalyst/gcp/start.sh"
+mkdir -p "${work}/creds"
+printf 'token: one' > "${work}/creds/secret"
+export CREDS_SOURCE="${work}/creds/secret" CREDENTIALS_FILE="${work}/creds/copy"
+out="$(sh "${start}" echo started)"
+check "4tanalyst copies its credentials, then starts" test "${out}" = started -a "$(cat "${work}/creds/copy")" = "token: one"
+check "only its owner can read them" test "$(ls -l "${work}/creds/copy" | cut -c1-10)" = "-rw-------"
+printf 'token: edited in the admin page' > "${work}/creds/copy"
+sh "${start}" true
+check "edits made in the app survive a restart" grep -q edited "${work}/creds/copy"
+printf 'token: two' > "${work}/creds/secret"
+sh "${start}" true
+check "a changed secret replaces the copy" test "$(cat "${work}/creds/copy")" = "token: two"
+unset CREDS_SOURCE CREDENTIALS_FILE
+
+# An app can have its own Dockerfile here when its repository has no production one.
+mkdir -p "${work}/tree/scripts" "${work}/tree/own" "${work}/repo"
+cp "${scripts}/build-push.sh" "${work}/tree/scripts/"
+git -C "${work}/repo" init -q && git -C "${work}/repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m x
+printf 'own=%s\nplain=%s\n' "${work}/repo" "${work}/repo" > "${work}/tree/scripts/apps.env"
+touch "${work}/tree/own/Dockerfile"
+: > "${work}/calls"
+"${work}/tree/scripts/build-push.sh" own HEAD registry.invalid/r >/dev/null 2>&1
+check "the app's Dockerfile in this repo is used" grep -q -- "--file ${work}/tree/scripts/../own/Dockerfile" "${work}/calls"
+: > "${work}/calls"
+"${work}/tree/scripts/build-push.sh" plain HEAD registry.invalid/r >/dev/null 2>&1
+check "otherwise the repository's own is used" bash -c 'grep -q "^docker build" "$0" && ! grep -q -- --file "$0"' "${work}/calls"
+
 exit "${failed}"

@@ -41,6 +41,7 @@ Terraform adds its own route to it.
 | `4tlog/gcp` | 4tLog: one pod (web and collector), one disk |
 | `f5health/gcp` | f5Health: one pod, one disk |
 | `4texecutive/gcp` | 4tExecutive: one pod, one disk |
+| `4tanalyst/gcp` | 4tAnalyst: one pod, one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -147,7 +148,7 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | 4tLog | [below](#4tlog), not yet deployed by anyone |
 | f5Health | [below](#f5health), not yet deployed by anyone |
 | 4tExecutive | [below](#4texecutive), not yet deployed by anyone |
-| 4tAnalyst | Not built yet |
+| 4tAnalyst | [below](#4tanalyst), not yet deployed by anyone |
 
 ### chkHealth
 
@@ -399,6 +400,37 @@ verification on. One certificate must cover every host name, as a wildcard one d
 With `ca_certificate_file` set, only certificates it signed are trusted. If some sources are
 public, put their authority in the same file.
 
+### 4tAnalyst
+
+Steps 1 and 3 must be done first. It is an MCP server that your AI client connects to. Its
+repository has only a development image, so this one is built with `4tanalyst/Dockerfile`.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh 4tanalyst main "$REGISTRY"
+cp 4tanalyst/gcp/terraform.tfvars.example 4tanalyst/gcp/terraform.tfvars
+# Edit it: project_id, hostname, and replace the whole image line.
+terraform -chdir=4tanalyst/gcp init
+terraform -chdir=4tanalyst/gcp apply
+```
+
+Copy `credentials.yaml.example` from the app as `credentials.yaml`, fill it in, and set a long
+random `auth_token` and `web_admin.secret_key` (`openssl rand -hex 32`). Then:
+
+```bash
+scripts/set-secret-file.sh 4tanalyst 4tanalyst-files credentials.yaml
+kubectl rollout status -n 4tanalyst deploy/4tanalyst
+kubectl exec -it -n 4tanalyst deploy/4tanalyst -- python -m fwanalyst_server.admin_cli create-user admin --role admin
+```
+
+Until the secret exists the pod stays at `ContainerCreating`. Delete your local
+`credentials.yaml` afterwards, or keep it somewhere safe. Clients connect to
+`https://your-host-name/mcp` with the token; the admin page is at `/admin`.
+
+Token changes made in the admin page are kept across restarts, until you set the secret again.
+For your own policy and zone data, set `policy_db_file` and `zone_map_file`. The connection from
+4tAnalyst to 4tHealth's zone policy API on the same cluster is not set up.
+
 ## Removing things
 
 Remove in this order: apps, then the entry point, then the platform. The platform cannot be
@@ -413,6 +445,7 @@ terraform -chdir=4thealth/gcp destroy
 terraform -chdir=4tlog/gcp destroy
 terraform -chdir=f5health/gcp destroy
 terraform -chdir=4texecutive/gcp destroy
+terraform -chdir=4tanalyst/gcp destroy
 ```
 
 Not sure what is deployed? `kubectl get namespaces` lists a namespace for each app.

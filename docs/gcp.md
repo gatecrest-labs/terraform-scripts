@@ -134,7 +134,7 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | App | GKE support |
 |---|---|
 | chkHealth | [below](#chkhealth) |
-| 4tHealth+ | [below](#4thealth-1), not yet deployed by anyone |
+| 4tHealth+ | [below](#4thealth), not yet deployed by anyone |
 | 4tHealth, 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
 
 ### chkHealth

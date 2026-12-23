@@ -86,4 +86,17 @@ printf 'x' > "${work}/other.yaml"
 "${scripts}/set-secret-file.sh" app app-files "${work}/smtp_config.json" "${work}/other.yaml" >/dev/null 2>&1
 check "every file goes into one secret" grep -q -- "--from-file=${work}/smtp_config.json --from-file=${work}/other.yaml" "${work}/calls"
 
+link="${scripts}/../modules/app/link.sh"
+mkdir -p "${work}/app" "${work}/data"
+out="$(sh "${link}" "${work}/data" "file:${work}/app/h.db" "dir:${work}/app/backups" -- echo started "two words")"
+check "the real command runs after linking" test "${out}" = "started two words"
+printf 'row' > "${work}/app/h.db"
+printf 'zip' > "${work}/app/backups/a.zip"
+check "writes land on the data folder" bash -c '[ -L "$0/app/h.db" ] && [ "$(cat "$0"/data/.links/*h.db)" = row ] && [ -f "$0"/data/.links/*backups/a.zip ]' "${work}"
+rm "${work}/app/h.db" "${work}/app/backups"
+sh "${link}" "${work}/data" "file:${work}/app/h.db" "dir:${work}/app/backups" -- true
+check "a new container finds the old data" bash -c '[ "$(cat "$0/app/h.db")" = row ] && [ -f "$0/app/backups/a.zip" ]' "${work}"
+sh "${link}" "${work}/data" "file:${work}/app/h.db" "dir:${work}/app/backups" -- true
+check "linking twice does not nest links" test ! -e "${work}/app/backups/$(ls "${work}/data/.links" | head -1)"
+
 exit "${failed}"

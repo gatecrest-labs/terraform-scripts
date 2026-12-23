@@ -108,9 +108,12 @@ variable "command" {
 }
 
 variable "extra_containers" {
-  description = "Other processes in the same pod, as name => command. They share the image, settings and files."
-  type        = map(list(string))
-  default     = {}
+  description = "Other processes in the same pod, by name. They share the image, settings and files; env adds or overrides settings."
+  type = map(object({
+    command = list(string)
+    env     = optional(map(string), {})
+  }))
+  default = {}
 }
 
 variable "file_mounts" {
@@ -156,4 +159,21 @@ variable "probe_type" {
     condition     = contains(["http", "tcp"], var.probe_type)
     error_message = "probe_type must be http or tcp."
   }
+}
+
+variable "linked_files" {
+  description = "SQLite databases the app writes, as full paths. They are linked onto the data disk at start. Needs command."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = length(var.linked_files) + length(var.linked_dirs) == 0 || length(var.command) > 0
+    error_message = "linked_files and linked_dirs need command, because the start command is wrapped."
+  }
+}
+
+variable "linked_dirs" {
+  description = "Folders the app writes, as full paths, linked onto the data disk at start. Needs command."
+  type        = list(string)
+  default     = []
 }

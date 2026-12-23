@@ -171,7 +171,7 @@ run "extra_processes_share_mounts_and_hardening" {
   command = plan
   variables {
     command          = ["gunicorn", "wsgi:app"]
-    extra_containers = { collector = ["python", "-m", "app.collector"] }
+    extra_containers = { collector = { command = ["python", "-m", "app.collector"], env = { RUN_SCHEDULERS = "inline" } } }
     file_mounts      = { "/app/users.json" = "{}" }
   }
   assert {
@@ -212,4 +212,41 @@ run "settings_secret_files_hosts_and_tcp_probe" {
     condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].readiness_probe[0].tcp_socket) == 1
     error_message = "TCP probe expected."
   }
+}
+
+run "each_process_can_have_its_own_settings" {
+  command = plan
+  variables {
+    extra_containers = { collector = { command = ["run"], env = { RUN_SCHEDULERS = "inline" } } }
+  }
+  assert {
+    condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].env) == 0 && one(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[1].env).value == "inline"
+    error_message = "Only the extra process gets its own setting."
+  }
+}
+
+run "databases_are_linked_onto_the_data_disk_before_start" {
+  command = plan
+  variables {
+    command          = ["gunicorn", "wsgi:app"]
+    linked_files     = ["/app/history.db"]
+    linked_dirs      = ["/app/backups"]
+    extra_containers = { collector = { command = ["collect"] } }
+  }
+  assert {
+    condition = (
+      slice(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].command, 4, 9) ==
+      tolist(["/app/data", "file:/app/history.db", "dir:/app/backups", "--", "gunicorn"]) &&
+      contains(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[1].command, "file:/app/history.db")
+    )
+    error_message = "Every process must link its databases, then run its own command."
+  }
+}
+
+run "linking_needs_a_command" {
+  command = plan
+  variables {
+    linked_files = ["/app/history.db"]
+  }
+  expect_failures = [var.linked_files]
 }

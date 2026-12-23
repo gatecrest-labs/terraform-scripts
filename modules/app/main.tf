@@ -21,9 +21,19 @@ locals {
   # Service names must start with a letter; app names such as 4thealth do not.
   service_name = can(regex("^[a-z]", var.name)) ? var.name : "app-${var.name}"
 
+  links = concat(
+    [for path in var.linked_files : "file:${path}"],
+    [for path in var.linked_dirs : "dir:${path}"],
+  )
+  link_wrapper = length(local.links) == 0 ? [] : concat(
+    ["sh", "-c", file("${path.module}/link.sh"), "link", var.data_mount_path],
+    local.links,
+    ["--"],
+  )
+
   containers = concat(
-    [{ name = var.name, command = var.command, web = true }],
-    [for name, command in var.extra_containers : { name = name, command = command, web = false }],
+    [{ name = var.name, command = concat(local.link_wrapper, var.command), env = {}, web = true }],
+    [for name, c in var.extra_containers : { name = name, command = concat(local.link_wrapper, c.command), env = c.env, web = false }],
   )
 
   mounts = concat(
@@ -207,6 +217,14 @@ resource "kubernetes_deployment_v1" "this" {
                 secret_ref {
                   name = env_from.value
                 }
+              }
+            }
+
+            dynamic "env" {
+              for_each = container.value.env
+              content {
+                name  = env.key
+                value = env.value
               }
             }
 

@@ -1,7 +1,9 @@
 # GCP (GKE)
 
-> **Not yet deployed.** This has passed automated checks only. Expect to fix things, and please
-> report what you find. It creates billed resources; see the [warning](../README.md#read-this-first).
+> **Partly tested.** On 2026-12-23 the platform, entry point and chkHealth in demo mode were
+> deployed, and the app was used through `kubectl port-forward`. The VPN, HTTPS access through the
+> entry point, and use with a real Check Point server have **not** been tested. Please report what
+> you find. It creates billed resources; see the [warning](../README.md#read-this-first).
 
 This builds on **GKE**, Google's Kubernetes service. (EKS is Amazon's; see [aws.md](aws.md).)
 
@@ -143,13 +145,19 @@ gcloud auth configure-docker us-central1-docker.pkg.dev
 scripts/build-push.sh chkhealth main "$(terraform -chdir=platform/gcp output -raw registry_url)"
 ```
 
-Change `us-central1` if you use another region. The last line prints the `image` value.
+Change `us-central1` if you use another region. When it succeeds, the last line prints
+`Set image = "..."`. If it ends with an error, nothing was uploaded. Confirm the image is there:
+
+```bash
+gcloud artifacts docker images list "$(terraform -chdir=platform/gcp output -raw registry_url)" --include-tags
+```
 
 **2. Deploy.**
 
 ```bash
 cp chkhealth/gcp/terraform.tfvars.example chkhealth/gcp/terraform.tfvars
-# Edit it: project_id, image, hostname. Leave demo_mode = true.
+# Edit it: project_id and hostname, and replace the whole image line with the
+# value build-push.sh printed. Leave demo_mode = true.
 terraform -chdir=chkhealth/gcp init
 terraform -chdir=chkhealth/gcp apply
 kubectl get pods -n chkhealth --watch
@@ -250,6 +258,13 @@ Your public IP has probably changed. Update `authorized_cidrs` and apply `platfo
 **The plan says network ranges collide.**
 One of your networks overlaps a cloud range. Change `subnet_cidr`, `pods_cidr`, `services_cidr`
 or `control_plane_cidr`.
+
+**`build-push.sh` or `docker push` says `Unauthenticated request`.**
+Docker is not signed in to your registry. Run
+`gcloud auth configure-docker us-central1-docker.pkg.dev` (use your region), then try again.
+
+**`Error handling -chdir option: ... no such file or directory`.**
+You are inside one of the folders. These commands run from the top of the repository.
 
 **The pod shows `ImagePullBackOff`.**
 The `image` value does not match what was pushed, or the push failed. Check with

@@ -109,3 +109,13 @@ run "vpn_without_office_ranges_is_rejected" {
 
   expect_failures = [var.onprem_cidrs]
 }
+
+run "example_project_is_rejected" {
+  command = plan
+
+  variables {
+    project_id = "your-gcp-project-id"
+  }
+
+  expect_failures = [var.project_id]
+}

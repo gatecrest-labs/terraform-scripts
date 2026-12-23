@@ -55,4 +55,11 @@ check "app is restarted" grep -q 'kubectl rollout restart deployment --namespace
 check "an empty value is refused" bash -c '! printf "\n" | "$0" chkhealth s SECRET_KEY >/dev/null 2>&1' "${scripts}/set-secrets.sh"
 check "nothing is written for an empty value" bash -c '! grep -q apply "$0"' "${work}/calls"
 
+printf '#!/usr/bin/env bash\n[ "$1" != push ]\n' > "${work}/bin/docker"
+out="$("${scripts}/build-push.sh" chkhealth main us-central1-docker.pkg.dev/p/r 2>&1)"
+status=$?
+check "a failed push is reported" test "${status}" -ne 0
+check "a failed push says how to sign in" grep -q 'gcloud auth configure-docker us-central1-docker.pkg.dev' <<<"${out}"
+check "no image line is printed after a failed push" bash -c '! grep -q "Set image" <<<"$0"' "${out}"
+
 exit "${failed}"

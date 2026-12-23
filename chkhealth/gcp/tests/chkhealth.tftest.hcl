@@ -10,7 +10,7 @@ mock_provider "kubernetes" {}
 
 variables {
   project_id = "example-project"
-  image      = "us-central1-docker.pkg.dev/example-project/gatecrest/chkhealth:abc1234"
+  image      = "us-central1-docker.pkg.dev/example-project/gatecrest/chkhealth:1a2b3c4"
   hostname   = "chkhealth.example.internal"
 }
 
@@ -77,4 +77,26 @@ run "app_settings" {
     condition     = local.app.port == 8080 && local.app.health_path == "/healthz" && local.app.run_as_uid == 1000 && local.app.data_mount_path == "/app/data"
     error_message = "Settings must match the chkHealth image."
   }
+}
+
+run "example_image_is_rejected" {
+  command = plan
+
+  variables {
+    demo_mode = true
+    image     = "us-central1-docker.pkg.dev/your-gcp-project-id/gatecrest/chkhealth:abc1234"
+  }
+
+  expect_failures = [var.image]
+}
+
+run "example_project_is_rejected" {
+  command = plan
+
+  variables {
+    demo_mode  = true
+    project_id = "your-gcp-project-id"
+  }
+
+  expect_failures = [var.project_id]
 }

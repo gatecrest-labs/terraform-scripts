@@ -1,6 +1,11 @@
 variable "project_id" {
   description = "GCP project of the cluster."
   type        = string
+
+  validation {
+    condition     = var.project_id != "your-gcp-project-id"
+    error_message = "Replace the example project_id in terraform.tfvars with your GCP project ID."
+  }
 }
 
 variable "region" {

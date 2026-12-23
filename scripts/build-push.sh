@@ -26,5 +26,10 @@ git -C "${work}/src" checkout --quiet FETCH_HEAD
 # Tagged by commit, so a rebuilt branch gives a new tag and Kubernetes pulls it.
 image="${registry}/${app}:$(git -C "${work}/src" rev-parse --short HEAD)"
 docker build --platform linux/amd64 --tag "${image}" "${work}/src"
-docker push "${image}"
+if ! docker push "${image}"; then
+  echo >&2
+  echo "The image was built but NOT pushed. If the error above says Unauthenticated, sign Docker in" >&2
+  echo "and run this again:  gcloud auth configure-docker ${registry%%/*}" >&2
+  exit 1
+fi
 echo "Set image = \"${image}\""

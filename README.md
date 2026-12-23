@@ -23,7 +23,7 @@ over VPN or a direct connection.
 
 | Platform | Platform build | Apps | Deployed by anyone? | Guide |
 |---|---|---|---|---|
-| GCP (GKE) | Ready to test | chkHealth | Not yet deployed | [docs/gcp.md](docs/gcp.md) |
+| GCP (GKE) | Partly tested | chkHealth | Demo mode only, without VPN or HTTPS access | [docs/gcp.md](docs/gcp.md) |
 | AWS (EKS) | Not built yet | none | Not yet deployed | [docs/aws.md](docs/aws.md) |
 | Azure (AKS) | Not built yet | none | Not yet deployed | [docs/azure.md](docs/azure.md) |
 | Linux (k3s) | Not built yet | none | Not yet deployed | [docs/linux.md](docs/linux.md) |

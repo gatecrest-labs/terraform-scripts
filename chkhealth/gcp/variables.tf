@@ -1,6 +1,11 @@
 variable "project_id" {
   description = "GCP project of the cluster."
   type        = string
+
+  validation {
+    condition     = var.project_id != "your-gcp-project-id"
+    error_message = "Replace the example project_id in terraform.tfvars with your GCP project ID."
+  }
 }
 
 variable "region" {
@@ -18,6 +23,11 @@ variable "cluster_name" {
 variable "image" {
   description = "Image pushed by scripts/build-push.sh."
   type        = string
+
+  validation {
+    condition     = !strcontains(var.image, "your-gcp-project-id") && !endswith(var.image, ":abc1234")
+    error_message = "image is still the example value. Use the line printed by scripts/build-push.sh."
+  }
 }
 
 variable "hostname" {

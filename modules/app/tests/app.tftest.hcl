@@ -123,3 +123,93 @@ run "autopilot_defaults_are_declared" {
     error_message = "The amd64 toleration must be declared."
   }
 }
+
+run "plain_app_is_unchanged" {
+  command = plan
+
+  assert {
+    condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container) == 1 && length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].init_container) == 0 && length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount) == 1
+    error_message = "An app with no extras must deploy as before."
+  }
+  assert {
+    condition     = output.service_url == "http://demo.demo.svc.cluster.local:8080"
+    error_message = "Service name must not change."
+  }
+}
+
+run "service_name_is_valid_when_the_app_starts_with_a_digit" {
+  command = plan
+  variables {
+    name = "4thealth"
+  }
+  assert {
+    condition     = kubernetes_service_v1.this.metadata[0].name == "app-4thealth" && output.service_url == "http://app-4thealth.4thealth.svc.cluster.local:8080"
+    error_message = "Service names must start with a letter."
+  }
+}
+
+run "written_files_are_seeded_and_mounted_one_by_one" {
+  command = plan
+  variables {
+    file_mounts = { "/app/users.json" = "{}", "/app/history.db" = "" }
+  }
+  assert {
+    condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].init_container) == 1
+    error_message = "Files must be seeded before the app starts."
+  }
+  assert {
+    condition     = toset([for m in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount : "${m.mount_path}=${coalesce(m.sub_path, "-")}"]) == toset(["/app/data=-", "/app/users.json=.files/users.json", "/app/history.db=.files/history.db"])
+    error_message = "Each written file must be mounted from the data disk."
+  }
+  assert {
+    condition     = kubernetes_config_map_v1.seed[0].data["users.json"] == "{}"
+    error_message = "Seed content is missing."
+  }
+}
+
+run "extra_processes_share_mounts_and_hardening" {
+  command = plan
+  variables {
+    command          = ["gunicorn", "wsgi:app"]
+    extra_containers = { collector = ["python", "-m", "app.collector"] }
+    file_mounts      = { "/app/users.json" = "{}" }
+  }
+  assert {
+    condition     = [for c in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container : c.name] == ["demo", "collector"]
+    error_message = "The extra process runs in the same pod."
+  }
+  assert {
+    condition     = alltrue([for c in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container : length(c.volume_mount) == 2 && c.security_context[0].allow_privilege_escalation == false && c.resources[0].limits["memory"] != ""])
+    error_message = "Every process needs the same files and restrictions."
+  }
+  assert {
+    condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[1].readiness_probe) == 0 && tolist(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].command) == tolist(["gunicorn", "wsgi:app"])
+    error_message = "Only the web process is probed and given the web command."
+  }
+}
+
+run "settings_secret_files_hosts_and_tcp_probe" {
+  command = plan
+  variables {
+    config_files = { "/app/devices.json" = "{\"devices\":[]}" }
+    secret_files = { "/app/smtp_config.json" = "smtp_config.json" }
+    host_aliases = { "10.0.0.5" = ["a.example.internal"] }
+    probe_type   = "tcp"
+  }
+  assert {
+    condition     = toset([for m in kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].volume_mount : m.mount_path if m.read_only]) == toset(["/app/devices.json", "/app/smtp_config.json"])
+    error_message = "Settings and secret files are read-only."
+  }
+  assert {
+    condition     = output.file_secret_name == "demo-files"
+    error_message = "Callers need the secret's name."
+  }
+  assert {
+    condition     = one(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].host_aliases).ip == "10.0.0.5"
+    error_message = "Host alias missing."
+  }
+  assert {
+    condition     = length(kubernetes_deployment_v1.this.spec[0].template[0].spec[0].container[0].readiness_probe[0].tcp_socket) == 1
+    error_message = "TCP probe expected."
+  }
+}

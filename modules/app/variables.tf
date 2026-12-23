@@ -19,8 +19,9 @@ variable "hostname" {
 }
 
 variable "health_path" {
-  description = "HTTP path used by the readiness and liveness probes."
+  description = "HTTP path used by the readiness and liveness probes. Ignored for tcp probes."
   type        = string
+  default     = "/"
 }
 
 variable "env" {
@@ -97,5 +98,62 @@ variable "resources" {
     memory_request = "512Mi"
     cpu_limit      = "1"
     memory_limit   = "1Gi"
+  }
+}
+
+variable "command" {
+  description = "Replaces the image's start command. Leave empty to keep it."
+  type        = list(string)
+  default     = []
+}
+
+variable "extra_containers" {
+  description = "Other processes in the same pod, as name => command. They share the image, settings and files."
+  type        = map(list(string))
+  default     = {}
+}
+
+variable "file_mounts" {
+  description = "Files the app writes, as full path => starting content. Each is kept on the data disk."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(distinct([for p in keys(var.file_mounts) : basename(p)])) == length(var.file_mounts)
+    error_message = "file_mounts needs a different file name for every path."
+  }
+}
+
+variable "config_files" {
+  description = "Read-only settings files, as full path => content. Not for secrets."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(distinct([for p in keys(var.config_files) : basename(p)])) == length(var.config_files)
+    error_message = "config_files needs a different file name for every path."
+  }
+}
+
+variable "secret_files" {
+  description = "Read-only secret files, as full path => key in the <name>-files secret, created outside Terraform."
+  type        = map(string)
+  default     = {}
+}
+
+variable "host_aliases" {
+  description = "Extra host names inside the pod, as IP address => names."
+  type        = map(list(string))
+  default     = {}
+}
+
+variable "probe_type" {
+  description = "How to check the app is up: http or tcp."
+  type        = string
+  default     = "http"
+
+  validation {
+    condition     = contains(["http", "tcp"], var.probe_type)
+    error_message = "probe_type must be http or tcp."
   }
 }

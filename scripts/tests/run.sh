@@ -62,4 +62,15 @@ check "a failed push is reported" test "${status}" -ne 0
 check "a failed push says how to sign in" grep -q 'gcloud auth configure-docker us-central1-docker.pkg.dev' <<<"${out}"
 check "no image line is printed after a failed push" bash -c '! grep -q "Set image" <<<"$0"' "${out}"
 
+seed="${scripts}/../modules/app/seed.sh"
+mkdir -p "${work}/seed" "${work}/vol"
+printf 'new' > "${work}/seed/users.json"
+: > "${work}/seed/history.db"
+sh "${seed}" "${work}/seed" "${work}/vol/.files"
+check "files are seeded on an empty disk" diff <(printf 'new') "${work}/vol/.files/users.json"
+check "empty seeds are created" test -f "${work}/vol/.files/history.db"
+printf 'edited' > "${work}/vol/.files/users.json"
+sh "${seed}" "${work}/seed" "${work}/vol/.files"
+check "seeding never overwrites" diff <(printf 'edited') "${work}/vol/.files/users.json"
+
 exit "${failed}"

@@ -38,6 +38,11 @@ APPS = {
         "vars": ["fmg_host=fmg.example.invalid"],
         "add_user": ["python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
     },
+    "4tlog": {
+        "vars": [],
+        "add_user": ["python", "manage_users.py", "add", "smoke", "--password", PASSWORD, "--role", "admin"],
+    },
+    "4tlog:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
     # Demo mode has its own sign-in, so no user is added.
     "4thealth-plus:demo": {"vars": ["demo_mode=true"], "sign_in": ("demo-admin", "gatecrest-demo")},
 }

@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars and edit.
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+cluster_name = "gatecrest"
+
+# Replace this whole line with the one scripts/build-push.sh prints.
+image    = "us-central1-docker.pkg.dev/your-gcp-project-id/gatecrest/4tlog:abc1234"
+hostname = "4tlog.example.internal"
+
+# Try it with sample data first.
+demo_mode = true
+
+# Then, for your own environment, set demo_mode = false. FortiAnalyzers are added in the app's
+# Admin page.

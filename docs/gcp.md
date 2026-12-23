@@ -38,6 +38,7 @@ Terraform adds its own route to it.
 | `chkhealth/gcp` | chkHealth: one pod, one disk, HTTPS through Traefik |
 | `4thealth-plus/gcp` | 4tHealth+: one pod (web and collector), one disk |
 | `4thealth/gcp` | 4tHealth: one pod, one disk |
+| `4tlog/gcp` | 4tLog: one pod (web and collector), one disk |
 
 Billed items include the GKE cluster and its pods, Cloud NAT, external addresses, VPN tunnels,
 the load balancer, persistent disks, KMS and image storage. Use the
@@ -137,7 +138,8 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | chkHealth | [below](#chkhealth) |
 | 4tHealth+ | [below](#4thealth). Tried in demo mode and restart-tested without a FortiManager |
 | 4tHealth | [below](#4thealth-1), not yet deployed by anyone |
-| 4tLog, f5Health, 4tExecutive, 4tAnalyst | Not built yet |
+| 4tLog | [below](#4tlog), not yet deployed by anyone |
+| f5Health, 4tExecutive, 4tAnalyst | Not built yet |
 
 ### chkHealth
 
@@ -303,6 +305,34 @@ Infrastructure targets and your own standards files work as for 4tHealth+, using
 namespace and the `4thealth-files` secret. The pod runs one web process, so scheduled reports are
 sent once.
 
+### 4tLog
+
+Steps 1 and 3 must be done first.
+
+```bash
+REGISTRY="$(terraform -chdir=platform/gcp output -raw registry_url)"
+scripts/build-push.sh 4tlog main "$REGISTRY"
+cp 4tlog/gcp/terraform.tfvars.example 4tlog/gcp/terraform.tfvars
+# Edit it: project_id, hostname, and replace the whole image line.
+terraform -chdir=4tlog/gcp init
+terraform -chdir=4tlog/gcp apply
+```
+
+It starts in demo mode (`demo-admin`, `gatecrest-demo`). Without a VPN run
+`kubectl port-forward -n 4tlog svc/app-4tlog 8100:8100` and open `http://localhost:8100`.
+
+For your own environment set `demo_mode = false`, then:
+
+```bash
+terraform -chdir=4tlog/gcp apply
+scripts/set-secrets.sh 4tlog 4tlog-secrets SECRET_KEY
+kubectl rollout status -n 4tlog deploy/4tlog
+kubectl exec -it -n 4tlog deploy/4tlog -c 4tlog -- python manage_users.py add admin --role admin
+```
+
+Add your FortiAnalyzers on the Admin page. Their tokens are kept on the app's disk, not in
+Terraform. For single sign-on, point `sso_public_key_file` at the public key.
+
 ## Removing things
 
 Remove in this order: apps, then the entry point, then the platform. The platform cannot be
@@ -314,6 +344,7 @@ removed cleanly while apps are still on it.
 terraform -chdir=chkhealth/gcp destroy
 terraform -chdir=4thealth-plus/gcp destroy
 terraform -chdir=4thealth/gcp destroy
+terraform -chdir=4tlog/gcp destroy
 ```
 
 Not sure what is deployed? `kubectl get namespaces` lists a namespace for each app.

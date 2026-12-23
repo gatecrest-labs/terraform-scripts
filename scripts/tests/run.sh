@@ -99,4 +99,11 @@ check "a new container finds the old data" bash -c '[ "$(cat "$0/app/h.db")" = r
 sh "${link}" "${work}/data" "file:${work}/app/h.db" "dir:${work}/app/backups" -- true
 check "linking twice does not nest links" test ! -e "${work}/app/backups/$(ls "${work}/data/.links" | head -1)"
 
+root="${scripts}/.."
+removing="$(sed -n '/^## Removing things/,/^## Troubleshooting/p' "${root}/docs/gcp.md")"
+for dir in "${root}"/*/gcp; do
+  app="$(basename "$(dirname "${dir}")")"
+  [ -f "${dir}/main.tf" ] && check "the GCP guide says how to remove ${app}" grep -qF -- "-chdir=${app}/gcp destroy" <<<"${removing}"
+done
+
 exit "${failed}"

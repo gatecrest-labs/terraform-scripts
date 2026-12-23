@@ -18,7 +18,7 @@ scripts create and manage resources in your GCP project.
 | 1 | Build the network, cluster and image registry | `platform/gcp` | Once |
 | 2 | Connect your network with a VPN (optional for a first test) | `platform/gcp` | Once |
 | 3 | Build the entry point, the internal HTTPS front door for all apps | `platform/gcp/ingress` | Once |
-| 4 | Build each app's image, deploy the app, point a host name at it | `chkhealth/gcp` | Per app |
+| 4 | Build each app's image, deploy the app, point a host name at it | `<app>/gcp` | Per app |
 
 In each folder you copy `terraform.tfvars.example` to `terraform.tfvars`, edit it, and run
 Terraform. Each folder keeps its own state.
@@ -305,10 +305,22 @@ sent once.
 
 ## Removing things
 
-Remove in this order: apps, then the entry point, then the platform.
+Remove in this order: apps, then the entry point, then the platform. The platform cannot be
+removed cleanly while apps are still on it.
+
+**1. Each app you deployed.** Run only the lines for those apps.
 
 ```bash
 terraform -chdir=chkhealth/gcp destroy
+terraform -chdir=4thealth-plus/gcp destroy
+terraform -chdir=4thealth/gcp destroy
+```
+
+Not sure what is deployed? `kubectl get namespaces` lists a namespace for each app.
+
+**2. The entry point, then the platform.**
+
+```bash
 terraform -chdir=platform/gcp/ingress destroy
 # Set deletion_protection = false in platform/gcp/terraform.tfvars, then:
 terraform -chdir=platform/gcp apply
@@ -327,7 +339,7 @@ gcloud compute disks delete DISK_NAME --zone ZONE
 This works while the cluster still exists. After destroying an app:
 
 ```bash
-kubectl get pv                          # find the Released volume for chkhealth
+kubectl get pv                          # find the Released volume; CLAIM shows which app it was
 kubectl patch pv VOLUME_NAME -p '{"spec":{"claimRef":null}}'
 ```
 
@@ -364,11 +376,12 @@ The `image` value does not match what was pushed, or the push failed. Check with
 The secret does not exist yet. Run `set-secrets.sh`; the pod starts by itself.
 
 **The pod shows `CrashLoopBackOff`.**
-Read why with `kubectl logs -n chkhealth deploy/chkhealth --previous`. A `SECRET_KEY` error means
+Read why with `kubectl logs -n APP deploy/APP --previous`, where `APP` is the namespace, such
+as `chkhealth`. A `SECRET_KEY` error means
 the secret is missing that key.
 
 **The pod stays `Pending`.**
-Run `kubectl describe pod -n chkhealth`. Autopilot can take a few minutes to add capacity; a quota
+Run `kubectl describe pod -n APP`. Autopilot can take a few minutes to add capacity; a quota
 message means your project needs a higher limit.
 
 **The browser cannot connect.**

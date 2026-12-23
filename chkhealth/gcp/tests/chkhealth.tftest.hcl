@@ -104,6 +104,7 @@ run "example_project_is_rejected" {
 run "mail_settings_can_come_from_a_secret" {
   command = plan
   variables {
+    mds_primary   = "mds.example.internal"
     use_smtp_file = true
   }
   assert {

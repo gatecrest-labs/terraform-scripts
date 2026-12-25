@@ -34,7 +34,19 @@ fi
 if ! docker push "${image}"; then
   echo >&2
   echo "The image was built but NOT pushed. If the error above says Unauthenticated, sign Docker in" >&2
-  echo "and run this again:  gcloud auth configure-docker ${registry%%/*}" >&2
+  host="${registry%%/*}"
+  case "${host}" in
+    *.dkr.ecr.*.amazonaws.com)
+      region="${host#*.dkr.ecr.}"
+      region="${region%.amazonaws.com}"
+      login="aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin ${host}"
+      echo "If it says the tag already exists, this commit was pushed before; use the image line below." >&2
+      echo "  image = \"${image}\"" >&2
+      ;;
+    *.azurecr.io) login="az acr login --name ${host%.azurecr.io}" ;;
+    *) login="gcloud auth configure-docker ${host}" ;;
+  esac
+  echo "and run this again:  ${login}" >&2
   exit 1
 fi
 echo "Set image = \"${image}\""

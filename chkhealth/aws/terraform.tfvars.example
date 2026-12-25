@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars and edit.
+region       = "us-east-1"
+cluster_name = "gatecrest"
+
+# Printed by scripts/build-push.sh.
+image    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/gatecrest/chkhealth:abc1234"
+hostname = "chkhealth.example.internal"
+
+# Try it with sample data first.
+demo_mode = true
+
+# Then, for your own environment:
+# demo_mode   = false
+# mds_primary = "mds.example.internal"
+
+# To email scheduled reports, see "Scheduled email" in docs/aws.md.
+# use_smtp_file = true

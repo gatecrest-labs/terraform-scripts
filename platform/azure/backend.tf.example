@@ -1,0 +1,9 @@
+# Copy to backend.tf to keep state in an Azure storage account.
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "your-state-resource-group"
+    storage_account_name = "yourstateaccount"
+    container_name       = "tfstate"
+    key                  = "platform/azure/terraform.tfstate"
+  }
+}

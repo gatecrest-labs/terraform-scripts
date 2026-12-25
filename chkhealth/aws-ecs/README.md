@@ -1,5 +1,6 @@
 > **AWS ECS Fargate version, carried over from the chkHealth repository.** It is not the Kubernetes
 > setup the rest of this repository uses, and it has not been deployed from here.
+> For the Kubernetes (EKS) version, see [docs/aws.md](../../docs/aws.md).
 > Build commands need a copy of the app's source:
 > `git clone https://github.com/gatecrest-labs/chkHealth.git && export CHKHEALTH_SRC="$PWD/chkHealth"`
 > Run Terraform from this folder.

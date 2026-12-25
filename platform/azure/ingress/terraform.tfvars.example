@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars and edit. Values come from the platform/azure outputs.
+subscription_id          = "00000000-0000-0000-0000-000000000000"
+resource_group_name      = "gatecrest"
+disk_resource_group_name = "gatecrest-data"
+cluster_name             = "gatecrest"
+ingress_ip               = "10.70.15.250"

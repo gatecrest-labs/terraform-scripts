@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and edit. Values come from the platform/aws outputs.
+region       = "us-east-1"
+cluster_name = "gatecrest"
+ingress_ip   = "10.50.65.10"
+
+# Your networks that may open the apps.
+client_cidrs = ["192.168.0.0/16"]

@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars and edit. Sign in first with: az login
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "eastus2"
+name            = "gatecrest"
+
+# Your public IP, so you can manage the cluster.
+authorized_cidrs = ["203.0.113.7/32"]
+
+# Your own networks, so overlaps are caught before anything is built.
+onprem_cidrs = ["192.168.0.0/16"]
+
+# Site-to-site VPN (optional). Set the key with: export TF_VAR_vpn_shared_secret='...'
+# enable_vpn      = true
+# vpn_peer_ip     = "198.51.100.10"
+# vpn_peer_asn    = 65010
+# vpn_peer_bgp_ip = "192.168.255.1"

@@ -1,0 +1,18 @@
+# Copy to terraform.tfvars and edit.
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+resource_group_name = "gatecrest"
+cluster_name        = "gatecrest"
+
+# Printed by scripts/build-push.sh.
+image    = "yourregistry.azurecr.io/chkhealth:abc1234"
+hostname = "chkhealth.example.internal"
+
+# Try it with sample data first.
+demo_mode = true
+
+# Then, for your own environment:
+# demo_mode   = false
+# mds_primary = "mds.example.internal"
+
+# To email scheduled reports, see "Scheduled email" in docs/azure.md.
+# use_smtp_file = true

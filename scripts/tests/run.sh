@@ -61,6 +61,10 @@ status=$?
 check "a failed push is reported" test "${status}" -ne 0
 check "a failed push says how to sign in" grep -q 'gcloud auth configure-docker us-central1-docker.pkg.dev' <<<"${out}"
 check "no image line is printed after a failed push" bash -c '! grep -q "Set image" <<<"$0"' "${out}"
+out="$("${scripts}/build-push.sh" chkhealth main 123456789012.dkr.ecr.eu-west-1.amazonaws.com/gatecrest 2>&1)"
+check "an ECR push says how to sign in" grep -q 'aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin 123456789012.dkr.ecr.eu-west-1.amazonaws.com' <<<"${out}"
+out="$("${scripts}/build-push.sh" chkhealth main exampleacr1a2b.azurecr.io 2>&1)"
+check "an Azure push says how to sign in" grep -q 'az acr login --name exampleacr1a2b$' <<<"${out}"
 
 seed="${scripts}/../modules/app/seed.sh"
 mkdir -p "${work}/seed" "${work}/vol"
@@ -100,10 +104,23 @@ sh "${link}" "${work}/data" "file:${work}/app/h.db" "dir:${work}/app/backups" --
 check "linking twice does not nest links" test ! -e "${work}/app/backups/$(ls "${work}/data/.links" | head -1)"
 
 root="${scripts}/.."
-removing="$(sed -n '/^## Removing things/,/^## Troubleshooting/p' "${root}/docs/gcp.md")"
-for dir in "${root}"/*/gcp; do
-  app="$(basename "$(dirname "${dir}")")"
-  [ -f "${dir}/main.tf" ] && check "the GCP guide says how to remove ${app}" grep -qF -- "-chdir=${app}/gcp destroy" <<<"${removing}"
+for cloud in gcp aws azure; do
+  removing="$(sed -n '/^## Removing things/,/^## Troubleshooting/p' "${root}/docs/${cloud}.md")"
+  for dir in "${root}"/*/"${cloud}"; do
+    app="$(basename "$(dirname "${dir}")")"
+    [ -f "${dir}/main.tf" ] && check "the ${cloud} guide says how to remove ${app}" grep -qF -- "-chdir=${app}/${cloud} destroy" <<<"${removing}"
+  done
+done
+
+# An app is set up the same way on every cloud; only the provider block above "locals" differs.
+for cloud in aws azure; do
+  for dir in "${root}"/*/"${cloud}"; do
+    app="$(basename "$(dirname "${dir}")")"
+    [ "${app}" != platform ] && [ -f "${dir}/main.tf" ] || continue
+    check "${app} is set up the same on ${cloud} as on gcp" diff \
+      <(sed -n '/^locals {/,$p' "${root}/${app}/gcp/main.tf") <(sed -n '/^locals {/,$p' "${dir}/main.tf")
+    check "${app} has the same outputs on ${cloud}" diff "${root}/${app}/gcp/outputs.tf" "${dir}/outputs.tf"
+  done
 done
 
 start="${scripts}/../4tanalyst/gcp/start.sh"
@@ -134,7 +151,7 @@ check "the app's Dockerfile in this repo is used" grep -q -- "--file ${work}/tre
 "${work}/tree/scripts/build-push.sh" plain HEAD registry.invalid/r >/dev/null 2>&1
 check "otherwise the repository's own is used" bash -c 'grep -q "^docker build" "$0" && ! grep -q -- --file "$0"' "${work}/calls"
 
-for dir in "${root}"/*/gcp; do
+for dir in "${root}"/*/gcp "${root}"/*/aws "${root}"/*/azure; do
   app="$(basename "$(dirname "${dir}")")"
   [ -f "${dir}/main.tf" ] && [ "${app}" != platform ] &&
     check "${app} lets you change its CPU and memory" grep -qE '^ +resources += var\.resources$' "${dir}/main.tf"

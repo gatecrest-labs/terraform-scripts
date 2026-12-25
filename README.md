@@ -6,7 +6,7 @@ over VPN or a direct connection.
 > ## Read this first
 >
 > **This can cost you money.** Applying these files creates real cloud resources that are billed
-> for as long as they exist, including a Kubernetes cluster, NAT, VPN tunnels, disks and load
+> for as long as they exist, including a Kubernetes cluster and its nodes, NAT, VPN tunnels, disks and load
 > balancers. Disks are **deliberately kept** after an app is removed, and keep billing until you
 > delete them. Check your provider's pricing, set a budget alert, read every `terraform plan`, and
 > tear down what you are not using. You are responsible for any charges.
@@ -24,8 +24,8 @@ over VPN or a direct connection.
 | Platform | Platform build | Apps | Deployed by anyone? | Guide |
 |---|---|---|---|---|
 | GCP (GKE) | Partly tested | chkHealth, 4tHealth+; 4tHealth, 4tLog, f5Health, 4tExecutive and 4tAnalyst (not yet deployed) | Demo mode only, by port-forward; no VPN | [docs/gcp.md](docs/gcp.md) |
-| AWS (EKS) | Not built yet | none | Not yet deployed | [docs/aws.md](docs/aws.md) |
-| Azure (AKS) | Not built yet | none | Not yet deployed | [docs/azure.md](docs/azure.md) |
+| AWS (EKS) | Built, not yet deployed | chkHealth (not yet deployed) | Not yet deployed | [docs/aws.md](docs/aws.md) |
+| Azure (AKS) | Built, not yet deployed | chkHealth (not yet deployed) | Not yet deployed | [docs/azure.md](docs/azure.md) |
 | Linux (k3s) | Not built yet | none | Not yet deployed | [docs/linux.md](docs/linux.md) |
 
 ## How it fits together

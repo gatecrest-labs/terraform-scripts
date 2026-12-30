@@ -23,7 +23,7 @@ over VPN or a direct connection.
 
 | Platform | Platform build | Apps | Deployed by anyone? | Guide |
 |---|---|---|---|---|
-| GCP (GKE) | Partly tested | chkHealth, 4tHealth+; 4tHealth, 4tLog, f5Health, 4tExecutive and 4tAnalyst (not yet deployed) | Demo mode only, by port-forward; no VPN | [docs/gcp.md](docs/gcp.md) |
+| GCP (GKE) | Partly tested | chkHealth, 4tHealth+, 4tLog, 4tExecutive; 4tHealth, f5Health and 4tAnalyst (not yet deployed) | chkHealth, 4tHealth+, 4tLog and 4tExecutive, by port-forward; no VPN | [docs/gcp.md](docs/gcp.md) |
 | AWS (EKS) | Built, not yet deployed | chkHealth (not yet deployed) | Not yet deployed | [docs/aws.md](docs/aws.md) |
 | Azure (AKS) | Built, not yet deployed | chkHealth (not yet deployed) | Not yet deployed | [docs/azure.md](docs/azure.md) |
 | Linux (k3s) | Not built yet | none | Not yet deployed | [docs/linux.md](docs/linux.md) |

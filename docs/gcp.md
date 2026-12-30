@@ -2,8 +2,9 @@
 
 > **Partly tested.** On 2026-12-23 the platform, entry point and chkHealth in demo mode were
 > deployed. The app was used through `kubectl port-forward`, and HTTPS routing through the entry
-> point was checked the same way. The VPN, the internal load balancer address and use with a real
-> Check Point server have **not** been tested. Please report what
+> point was checked the same way. On 2026-12-30 4tHealth+, 4tLog and 4tExecutive were running on
+> GKE and used through `kubectl port-forward` with no issues. The VPN, the internal load balancer
+> address and use with a real Check Point server have **not** been tested. Please report what
 > you find. It creates billed resources; see the [warning](../README.md#read-this-first).
 
 This builds on **GKE**, Google's Kubernetes service. (EKS is Amazon's; see [aws.md](aws.md).)
@@ -143,11 +144,11 @@ scripts/set-tls.sh certs/tls.crt certs/tls.key
 | App | GKE support |
 |---|---|
 | chkHealth | [below](#chkhealth) |
-| 4tHealth+ | [below](#4thealth). Tried in demo mode and restart-tested without a FortiManager |
+| 4tHealth+ | [below](#4thealth). Tested by port-forward; restart-tested without a FortiManager |
 | 4tHealth | [below](#4thealth-1), not yet deployed by anyone |
-| 4tLog | [below](#4tlog), not yet deployed by anyone |
+| 4tLog | [below](#4tlog). Tested by port-forward |
 | f5Health | [below](#f5health), not yet deployed by anyone |
-| 4tExecutive | [below](#4texecutive), not yet deployed by anyone |
+| 4tExecutive | [below](#4texecutive). Tested by port-forward |
 | 4tAnalyst | [below](#4tanalyst), not yet deployed by anyone |
 
 ### chkHealth

@@ -1,0 +1,51 @@
+version: 2
+updates:
+  # Provider versions in each folder's .terraform.lock.hcl. Modules take their
+  # providers from the folder that calls them, so they are not listed.
+  - package-ecosystem: terraform
+    directories:
+      - /4tanalyst/gcp
+      - /4texecutive/gcp
+      - /4thealth-plus/gcp
+      - /4thealth/gcp
+      - /4tlog/gcp
+      - /chkhealth/aws
+      - /chkhealth/aws-ecs
+      - /chkhealth/azure
+      - /chkhealth/gcp
+      - /chkhealth/gcp-cloudrun
+      - /f5health/gcp
+      - /platform/aws
+      - /platform/aws/ingress
+      - /platform/azure
+      - /platform/azure/ingress
+      - /platform/gcp
+      - /platform/gcp/ingress
+    schedule:
+      interval: weekly
+    target-branch: development
+    groups:
+      terraform-providers:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: development
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /4tanalyst
+    schedule:
+      interval: weekly
+    target-branch: development
+    ignore:
+      # Stay on the current Python release line; a jump needs the image built
+      # and tested by hand first.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

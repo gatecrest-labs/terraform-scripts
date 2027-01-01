@@ -61,3 +61,8 @@ that supports IPsec with BGP (or an existing direct connection).
 TFLint and Trivy, and no cloud credentials. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Passing these checks does **not** prove a deployment works. Only the status table says that.
+
+On GitHub, the check workflow runs the same script, and the shared Gatecrest Labs security checks
+(CodeQL, a gitleaks secret scan and dependency review) warn on every pull request. Dependabot
+opens weekly grouped updates for Terraform providers, GitHub Actions and the 4tAnalyst image
+against `development`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).

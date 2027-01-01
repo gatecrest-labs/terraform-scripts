@@ -12,6 +12,11 @@ Notable changes to this repository. Dates are when the change reached `developme
   warn-only, on pull requests, pushes to `main` and `development`, and weekly.
 - This changelog.
 
+### Changed
+- First Dependabot updates: the check workflow uses newer checkout and Terraform setup steps,
+  and the older chkHealth folders (`aws-ecs`, `gcp-cloudrun`) move to the AWS 6 and Google 8
+  providers the rest of the repository already uses, with the matching AWS VPC module.
+
 ## 2026-12-30
 - Recorded GKE testing of 4tHealth+, 4tLog and 4tExecutive in the status table.
 
